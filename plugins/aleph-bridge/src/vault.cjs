@@ -1,7 +1,8 @@
 'use strict';
 // The learner's Obsidian vault as Aleph left it: a study map per course (Courses/<CODE> <Name>.md, front matter + sections
 // such as "Where the course is", "Coming up", "What you need to learn"), lesson notes (Courses/<CODE>/Lessons/*.md) and
-// discussion notes (Courses/<CODE>/Discussions/*.md). Read-only: the plugin never writes the vault.
+// discussion notes (Courses/<CODE>/Discussions/*.md). Read-only here; the only thing the plugin writes into the vault is
+// its own lesson notes (notes.cjs), each marked with `source: learnharness` in its front matter.
 const fs = require('node:fs');
 const path = require('node:path');
 

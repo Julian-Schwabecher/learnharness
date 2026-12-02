@@ -16,11 +16,34 @@ const el = (tag, props = {}, ...kids) => {
 const KINDS = ['test', 'quiz', 'tutorial', 'problem set', 'practice', 'assignment', 'lecture', 'textbook'];
 
 /**
+ * Put a session in its course's sidebar folder, with the host's own organization route (the one the sidebar's drag and
+ * drop uses): the imported course folder (folder_aleph_<code>) or a folder named for the course, created when there is
+ * none. Not part of the plugin API either; the caller treats a failure as "stays unfiled".
+ */
+async function placeInCourseFolder(chatId, code, name) {
+  const api = '/api/graph/sources';
+  const call = async (body) => {
+    const res = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`${body.action} ${res.status}`);
+    return res.json();
+  };
+  const read = await fetch(api);
+  if (!read.ok) throw new Error(`read ${read.status}`);
+  const folders = (await read.json()).organization?.folders ?? [];
+  const named = (f) => f.name === code || f.name.startsWith(`${code} `);
+  let folderId = (folders.find((f) => f.id === `folder_aleph_${code.toLowerCase()}`) ?? folders.find((f) => named(f) && f.parentId === null) ?? folders.find(named))?.id;
+  if (!folderId) folderId = (await call({ action: 'create-folder', name: name ? `${code} ${name}` : code, parentId: null })).createdFolderId;
+  if (!folderId) throw new Error('no folder');
+  await call({ action: 'move', kind: 'source', id: chatId, parentId: folderId });
+}
+
+/**
  * A new session that opens with `text` as its first message, the way the home page starts one: create the chat, leave
  * the opening text where the chat page picks it up (same tab), then open it. Not part of the plugin API (v1 has no
  * "start a session"); if a LearnHarness update changes this, the button reports the failure instead of starting.
+ * With `course` ({code, name}) the session is filed in that course's folder first.
  */
-async function startSession(ctx, text, kind) {
+async function startSession(ctx, text, kind, course) {
   const res = await fetch('/api/chats', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -29,6 +52,7 @@ async function startSession(ctx, text, kind) {
   if (!res.ok) throw new Error(`Couldn't create the session (${res.status}).`);
   const { id } = await res.json();
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(id)) throw new Error("Couldn't create the session.");
+  if (course?.code) await placeInCourseFolder(id, course.code, course.name).catch((err) => console.warn('[aleph-bridge] could not file the session under its course:', err));
   sessionStorage.setItem(`lh.openingPrompt.${id}`, JSON.stringify({ text, attempted: false }));
   ctx.app.openSession(id);
 }
@@ -82,10 +106,12 @@ export function activate(ctx) {
       root.append(chips, status, body);
 
       let current = new URLSearchParams(location.search).get('course') || localStorage.getItem('aleph-bridge.course') || '';
+      const names = {};
 
       async function loadOverview() {
         const o = await ctx.call('overview');
         if (signal.aborted) return;
+        for (const c of o.courses) names[c.code] = c.name;
         chips.replaceChildren(
           ...o.courses.map((c) =>
             el(
@@ -122,13 +148,14 @@ export function activate(ctx) {
         const head = el('div', { className: 'ab-head' }, el('h2', { text: `${c.code} ${c.name}` }), c.updated ? el('span', { className: 'ab-muted', text: `study map updated ${c.updated}` }) : null);
         const actions = el('div', { className: 'ab-actions' });
         body.append(head, actions);
-        button(actions, 'Practise this course', () => startSession(ctx, `Practise ${c.code} with me. Start with course_context, re-test any mistakes that are due, then give me problems from my library on what's coming up.`, 'practice'));
-        button(actions, "Prepare for what's due", () => startSession(ctx, `What's due soon in ${c.code}? Check course_context and Quercus, then teach me what I need for it (don't solve graded work for me).`), 'outline');
+        const course = { code: c.code, name: c.name };
+        button(actions, 'Practise this course', () => startSession(ctx, `Practise ${c.code} with me. Start with course_context, re-test any mistakes that are due, then give me problems from my library on what's coming up.`, 'practice', course));
+        button(actions, "Prepare for what's due", () => startSession(ctx, `What's due soon in ${c.code}? Check course_context and Quercus, then teach me what I need for it (don't solve graded work for me).`, undefined, course), 'outline');
         const ask = el('form', { className: 'ab-ask' }, el('input', { type: 'text', name: 'q', placeholder: `Learn something in ${c.code}…`, 'aria-label': `What to learn in ${c.code}` }));
         ask.addEventListener('submit', (e) => {
           e.preventDefault();
           const q = ask.q.value.trim();
-          if (q) startSession(ctx, `${q}\n\n(Course: ${c.code}. Start with course_context.)`).catch((err) => toast(err.message));
+          if (q) startSession(ctx, `${q}\n\n(Course: ${c.code}. Start with course_context.)`, undefined, course).catch((err) => toast(err.message));
         });
         actions.append(ask);
 
@@ -162,7 +189,7 @@ export function activate(ctx) {
           mist.append(el('ul', { className: 'ab-list' }, ...c.mistakes.due.slice(0, 8).map((m) => el('li', {}, el('strong', { text: m.topic || m.id }), el('div', { className: 'ab-muted', text: m.problem }), el('div', { text: `Error: ${m.error}` })))));
           const row = el('div', { className: 'ab-actions' });
           mist.append(row);
-          button(row, 'Re-test me', () => startSession(ctx, `Re-test my ${c.code} mistakes that are due (mistakes action due), each with a fresh variant, and record the results.`, 'practice'), 'outline');
+          button(row, 'Re-test me', () => startSession(ctx, `Re-test my ${c.code} mistakes that are due (mistakes action due), each with a fresh variant, and record the results.`, 'practice', course), 'outline');
         } else mist.append(el('p', { className: 'ab-muted', text: 'Nothing due for re-test.' }));
 
         const prac = card(`Recent practice (${c.practice.total})`);
@@ -247,7 +274,7 @@ export function activate(ctx) {
           button(row, 'Practise this', async () => {
             dialog?.dispose?.();
             // The opening text becomes the session's title, so it starts with the problem's name.
-            await startSession(ctx, `${it.course} ${it.source} ${it.label}: pose this library problem for me (library_problem, id ${it.id}).`, 'practice');
+            await startSession(ctx, `${it.course} ${it.source} ${it.label}: pose this library problem for me (library_problem, id ${it.id}).`, 'practice', { code: it.course, name: names[it.course] });
           });
           if (it.hasSolutionPicture) {
             const sol = el('div', { className: 'ab-pic' });
@@ -289,9 +316,12 @@ export function activate(ctx) {
   ctx.placeAction({ id: 'courses-sidebar', actionId: 'open-courses', location: 'sidebar' });
 
   // ── settings ──────────────────────────────────────────────────────────────────────────────────────────────
-  let cfg = { vault: '', library: '', hubUrl: '' };
+  let cfg = { vault: '', library: '', hubUrl: '', notes: true, prepareNext: true, prepareModel: 'cheap' };
   const rows = () => [
-    { key: 'vault', type: 'text', label: 'Obsidian vault', value: cfg.vault, description: 'Folder with Courses/<CODE> <Name>.md study maps and lesson notes (read only).', onChange: (v) => save({ vault: v }) },
+    { key: 'vault', type: 'text', label: 'Obsidian vault', value: cfg.vault, description: 'Folder with Courses/<CODE> <Name>.md study maps and lesson notes. Read, except for the lesson notes written below.', onChange: (v) => save({ vault: v }) },
+    { key: 'notes', type: 'toggle', label: 'Write lesson notes to the vault', value: cfg.notes !== false, description: 'After each turn, write the session as a note under Courses/<CODE>/Lessons (or Lessons) in the vault. Notes it wrote are rewritten when the session goes on, so keep your own edits in another file.', onChange: (v) => save({ notes: v }) },
+    { key: 'prepareNext', type: 'toggle', label: 'Prepare the next practice problem', value: cfg.prepareNext !== false, description: 'While you work on a library problem, a background model prepares the next one (two candidates per problem). Uses the model.', onChange: (v) => save({ prepareNext: v }) },
+    { key: 'prepareModel', type: 'dropdown', label: 'Model that prepares it', value: cfg.prepareModel === 'session' ? 'session' : 'cheap', options: [{ value: 'cheap', label: 'The cheap model slot' }, { value: 'session', label: "The practice session's own model" }], description: 'Nothing is prepared when the chosen model is not configured.', onChange: (v) => save({ prepareModel: v }) },
     { key: 'library', type: 'text', label: 'Problem library', value: cfg.library, description: 'Folder holding index.sqlite (Aleph textbooks/library; read only).', onChange: (v) => save({ library: v }) },
     { key: 'hubUrl', type: 'text', label: 'Quercus hub MCP address', value: cfg.hubUrl, description: 'Streamable HTTP MCP endpoint of the course hub; the LearnHarness server connects to it.', validate: (v) => (!v || /^https?:\/\//.test(v) ? undefined : 'Must start with http:// or https://'), onChange: (v) => save({ hubUrl: v }) },
   ];

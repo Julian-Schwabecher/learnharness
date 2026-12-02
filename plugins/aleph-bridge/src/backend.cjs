@@ -5,8 +5,11 @@
 //   with 1/7/21-day re-tests, a practice log, and the Quercus (Canvas) hub's read-only tools.
 // - A practice problem type, library_problem, that poses a library problem with its picture.
 // - Handlers for the plugin's Courses page (main.js).
-// Aleph's own data stays where it is and is only read: the vault (~/Obsidian/Learn) and the library index. What the
-// plugin changes (mistakes, practice log, config, rendered pictures) lives in its data directory.
+// - Lesson notes: each session is written into the vault as a note in Aleph's style (notes.cjs).
+// - The next practice problem, prepared by background workers while the learner works (prepare.cjs, next_problem).
+// Aleph's own data stays where it is and is only read: the vault (~/Obsidian/Learn, apart from the notes this plugin
+// writes itself) and the library index. What the plugin changes (mistakes, practice log, config, rendered pictures,
+// prepared problems) lives in its data directory.
 const os = require('node:os');
 const path = require('node:path');
 const { readJson, writeJson, bounded } = require('./store.cjs');
@@ -15,6 +18,8 @@ const { createMistakes, describe: describeMistake } = require('./mistakes.cjs');
 const { createPractice, describeRecord, RESULTS } = require('./practice.cjs');
 const { createVault } = require('./vault.cjs');
 const { createHub, deadlinesFor } = require('./hub.cjs');
+const { createNotes } = require('./notes.cjs');
+const { createSlots, createPreparer, workerDefinition, resultOf, pruneTasks } = require('./prepare.cjs');
 
 const ALL = ['prober', 'teacher', 'practice'];
 const TUTORS = ['teacher', 'practice'];
@@ -24,6 +29,12 @@ const DEFAULTS = {
   hubUrl: process.env.ALEPH_BRIDGE_HUB_URL || '',
   /** Who the learner is, told to the tutor (config.json "learner"). */
   learner: 'The learner is a university student.',
+  /** Write each session as a note into the vault. */
+  notes: true,
+  /** Prepare the next practice problem in the background (uses the model: cheap slot by default). */
+  prepareNext: true,
+  /** Which model prepares it: 'cheap' = the configured cheap slot, 'session' = the practice session's own model. */
+  prepareModel: 'cheap',
 };
 
 const textResult = (text, details = null) => ({ content: [{ type: 'text', text }], details });
@@ -52,6 +63,32 @@ exports.activate = function activate(ctx) {
   const vault = createVault(() => config().vault);
   const hub = createHub({ url: () => config().hubUrl, log });
   void hub.refresh(true);
+  const notes = createNotes({ root: () => config().vault, dataDir: () => ctx.dataDirectory, learning: ctx.learning, vault, library, enabled: () => config().notes !== false, log });
+  const slots = createSlots(() => ctx.dataDirectory);
+  const preparer = createPreparer({
+    slots,
+    library,
+    learning: ctx.learning,
+    workers: ctx.workers,
+    log,
+    enabled: () => config().prepareNext !== false,
+    /** The explicit model for background preparation; no model configured means no preparation, never a silent other model. */
+    model: async (record) => {
+      const pick = config().prepareModel === 'session' ? { model: record.settings?.model, thinkingLevel: record.settings?.thinkingLevel } : (await ctx.inference.catalog()).slots?.cheap;
+      return pick?.model ? { provider: pick.model.provider, id: pick.model.id, ...(pick.thinkingLevel ? { thinkingLevel: pick.thinkingLevel } : {}) } : null;
+    },
+  });
+  const offWorker = ctx.workers.register(workerDefinition(library));
+  pruneTasks(ctx.dataDirectory);
+  const offEvents = ctx.events.on((event) => {
+    if (event.type === 'turn-settled' || event.type === 'record-changed') notes.schedule(event.chatId);
+    if (event.type === 'turn-settled') void preparer.onSettled(event.chatId);
+    if (event.type === 'chats-changed' && slots.list().length) {
+      const live = new Set(ctx.learning.listSessions().map((s) => s.id));
+      slots.gc((id) => live.has(id));
+      pruneTasks(ctx.dataDirectory);
+    }
+  });
 
   const courseName = (code) => vault.course(code)?.name ?? '';
   const knownCourse = (code) => {
@@ -313,6 +350,43 @@ exports.activate = function activate(ctx) {
     }),
   );
 
+  offTools.push(
+    ctx.registerTools({
+      agents: ['practice'],
+      create: (context) => [
+        {
+          name: 'next_problem',
+          label: 'Next problem',
+          description:
+            "The next library problem, already prepared while the learner worked on the one just concluded: pass the result of that problem (right, partly or wrong, your own read of the verdict). Returns the library id, a cleaned-up statement and a worked solution to pose with library_problem, or says nothing is ready (then choose as usual).",
+          // plain string, not an enum: the Claude Code route ends the turn on an argument that breaks the schema
+          parameters: { type: 'object', properties: { result: { type: 'string', description: 'right, partly or wrong' } }, required: ['result'] },
+          execute: async (_id, input, signal) => {
+            const result = resultOf(input?.result);
+            const view = await preparer.find(context.chatId, result, signal);
+            if (view.status !== 'ready') return textResult(`Nothing is ready: ${view.reason}. Choose the next problem as usual (library_search).`, { status: view.status });
+            const c = view.cand;
+            return textResult(
+              [
+                `Prepared for a "${result}" result: ${c.source} (${c.kind}${c.topics?.length ? `; ${c.topics.join(', ')}` : ''}).`,
+                `library_problem payload.libraryId: ${c.libraryId}`,
+                `Worked solution checked against: ${c.checkedAgainst || 'unknown'}${c.note ? `. Note: ${c.note}` : ''}.`,
+                'It was prepared by a background model: read it, fix anything wrong, and make it yours before you pose it (the modelSolution you commit is yours). Pose it with library_problem unless the learner asked for something else.',
+                '',
+                '## statement',
+                c.statement,
+                '',
+                '## modelSolution',
+                c.modelSolution,
+              ].join('\n'),
+              { status: 'ready', libraryId: c.libraryId, source: c.source, checkedAgainst: c.checkedAgainst },
+            );
+          },
+        },
+      ],
+    }),
+  );
+
   // ── library problems as a practice problem type ───────────────────────────────────────────────────────────
   const offProblem = ctx.registerProblemType({
     id: 'library',
@@ -365,6 +439,7 @@ exports.activate = function activate(ctx) {
         '- Problems: prefer real problems from their library (library_search) to invented ones, and pose them with library_problem so they see the original picture. Read the problem with library_get first.',
         '- Mistakes: early in a practice session check mistakes action due for the course and re-test due entries with a fresh variant; record mistakes action result afterwards. When they make a real error, mistakes action add.',
         '- After you conclude a problem, record it with practice_log.',
+        '- The next problem: it is prepared while they work. After you conclude a problem the turn ends, as above; when they move on (their Next problem go-ahead, or their words asking for it), call next_problem first, with the result of the problem you just concluded (right, partly or wrong). If it returns a problem, pose it with library_problem (its library id; use its statement and worked solution after checking them, fixing anything wrong) unless they asked for something else, and do not search the library for another. If it says nothing is ready, choose the next problem as usual.',
       ].join('\n'),
     }),
   ];
@@ -424,9 +499,15 @@ exports.activate = function activate(ctx) {
     if (!n) throw new Error('No such note.');
     return { name: n.name, text: bounded(n.text, 200_000) };
   });
+  ctx.handle('write-notes', (input) => {
+    const ids = typeof input?.chatId === 'string' ? [input.chatId] : ctx.learning.listSessions().map((s) => s.id);
+    return ids.map((id) => ({ chat: id, ...notes.write(id) })).filter((r) => !r.skipped || typeof input?.chatId === 'string');
+  });
   ctx.handle('get-config', () => config());
   ctx.handle('save-config', (input) => {
     const next = { ...readJson(configFile, {}) };
+    for (const key of ['notes', 'prepareNext']) if (typeof input?.[key] === 'boolean') next[key] = input[key];
+    if (input?.prepareModel === 'cheap' || input?.prepareModel === 'session') next.prepareModel = input.prepareModel;
     for (const key of ['vault', 'library', 'hubUrl']) {
       if (typeof input?.[key] !== 'string') continue;
       const v = input[key].trim();
@@ -439,7 +520,8 @@ exports.activate = function activate(ctx) {
   });
 
   return () => {
-    for (const off of [...offTools, ...offInstructions, offProblem]) off();
+    for (const off of [...offTools, ...offInstructions, offProblem, offEvents, offWorker]) off();
+    notes.close();
     library.close();
   };
 };
