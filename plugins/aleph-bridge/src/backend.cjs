@@ -7,10 +7,10 @@
 // - Handlers for the plugin's Courses page (main.js).
 // - The next practice problem, prepared by background workers while the learner works (prepare.cjs, next_problem).
 // Sessions are recorded the way LearnHarness itself records them (its chat records and knowledge graph, Markdown on
-// export); this plugin writes no lesson notes of its own. Aleph's own data stays where it is and is only read: the
-// vault (~/Obsidian/Learn: study maps, Aleph's lesson notes) and the library index. What the plugin changes (mistakes,
-// practice log, config, rendered pictures, prepared problems) lives in its data directory.
-const os = require('node:os');
+// export); this plugin writes no lesson notes of its own. Everything it reads lives in its own data directory, copied
+// there once from Aleph: `vault/Courses` (study maps, Aleph's lesson notes; read only) and `textbooks/library` (the
+// library index, its source PDFs and rendered pictures, with the textbooks in `textbooks/files`). Nothing outside
+// LearnHarness's data is read or written, apart from the Quercus hub it is pointed at.
 const path = require('node:path');
 const { readJson, writeJson, bounded } = require('./store.cjs');
 const { createLibrary, withheld, KINDS } = require('./library.cjs');
@@ -24,8 +24,6 @@ const { createExamProvider, offerExamProvider } = require('./exam-provider.cjs')
 const ALL = ['prober', 'teacher', 'practice'];
 const TUTORS = ['teacher', 'practice'];
 const DEFAULTS = {
-  vault: path.join(os.homedir(), 'Obsidian', 'Learn'),
-  library: path.join(os.homedir(), 'claude', 'learn', 'textbooks', 'library'),
   hubUrl: process.env.ALEPH_BRIDGE_HUB_URL || '',
   /** Who the learner is, told to the tutor (config.json "learner"). */
   learner: 'The learner is a university student.',
@@ -52,7 +50,9 @@ function itemLine(it) {
 
 exports.activate = function activate(ctx) {
   const configFile = path.join(ctx.dataDirectory, 'config.json');
-  const config = () => ({ ...DEFAULTS, ...readJson(configFile, {}) });
+  // The course notes and the library are the plugin's own copies, in its data directory (a config.json path overrides).
+  const ownPaths = { vault: path.join(ctx.dataDirectory, 'vault'), library: path.join(ctx.dataDirectory, 'textbooks', 'library') };
+  const config = () => ({ ...DEFAULTS, ...ownPaths, ...readJson(configFile, {}) });
   const log = (msg) => console.warn(`[aleph-bridge] ${msg}`);
 
   const library = createLibrary({ dir: () => config().library, cacheDir: () => path.join(ctx.dataDirectory, 'cache') });

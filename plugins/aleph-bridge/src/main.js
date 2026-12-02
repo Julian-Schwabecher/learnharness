@@ -321,10 +321,10 @@ export function activate(ctx) {
   // ── settings ──────────────────────────────────────────────────────────────────────────────────────────────
   let cfg = { vault: '', library: '', hubUrl: '', prepareNext: true, prepareModel: 'cheap' };
   const rows = () => [
-    { key: 'vault', type: 'text', label: 'Obsidian vault', value: cfg.vault, description: 'Folder with Courses/<CODE> <Name>.md study maps and Aleph\'s lesson notes (read only).', onChange: (v) => save({ vault: v }) },
+    { key: 'vault', type: 'text', label: 'Course notes folder', value: cfg.vault, description: 'Folder with Courses/<CODE> <Name>.md study maps and Aleph\'s lesson notes (read only). Default: the plugin\'s own copy in its data folder.', onChange: (v) => save({ vault: v }) },
     { key: 'prepareNext', type: 'toggle', label: 'Prepare the next practice problem', value: cfg.prepareNext !== false, description: 'While you work on a library problem, a background model prepares the next one (two candidates per problem). Uses the model.', onChange: (v) => save({ prepareNext: v }) },
     { key: 'prepareModel', type: 'dropdown', label: 'Model that prepares it', value: cfg.prepareModel === 'session' ? 'session' : 'cheap', options: [{ value: 'cheap', label: 'The cheap model slot' }, { value: 'session', label: "The practice session's own model" }], description: 'Nothing is prepared when the chosen model is not configured.', onChange: (v) => save({ prepareModel: v }) },
-    { key: 'library', type: 'text', label: 'Problem library', value: cfg.library, description: 'Folder holding index.sqlite (Aleph textbooks/library; read only).', onChange: (v) => save({ library: v }) },
+    { key: 'library', type: 'text', label: 'Problem library', value: cfg.library, description: 'Folder holding index.sqlite, the source PDFs and pictures (read only). Default: the plugin\'s own copy in its data folder.', onChange: (v) => save({ library: v }) },
     { key: 'hubUrl', type: 'text', label: 'Quercus hub MCP address', value: cfg.hubUrl, description: 'Streamable HTTP MCP endpoint of the course hub; the LearnHarness server connects to it.', validate: (v) => (!v || /^https?:\/\//.test(v) ? undefined : 'Must start with http:// or https://'), onChange: (v) => save({ hubUrl: v }) },
   ];
   const settings = ctx.registerSettings({ rows: rows() });

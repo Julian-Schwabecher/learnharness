@@ -1,5 +1,5 @@
 'use strict';
-// The learner's problem library, as Aleph built it (~/claude/learn/textbooks/library): past tests, quizzes, problem sets,
+// The learner's problem library, as Aleph built it (copied into the plugin's data, textbooks/library): past tests, quizzes, problem sets,
 // tutorials, lecture examples and textbook exercises per course, in index.sqlite (items + an FTS5 table) with each
 // problem's picture as crop boxes into PDFs. Read-only here: the plugin never writes the index or Aleph's cache;
 // pictures it renders go to its own cache directory. Ported from Aleph's mcp/src/library-store.ts and library-render.ts.

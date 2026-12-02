@@ -68,13 +68,17 @@ book answer when there is one (`checkedAgainst` says what it was checked against
 
 ## Where things live
 
-- Read only: the Obsidian vault (`~/Obsidian/Learn`: study maps `Courses/<CODE> <Name>.md`, notes
-  `Courses/<CODE>/Lessons|Discussions/*.md`) and the library (`~/claude/learn/textbooks/library/index.sqlite` with the
-  PDFs its crops point into; Aleph's rendered pictures in `cache/` are reused).
-- The plugin's own data (`<LH_DATA_DIR>/plugins/aleph-bridge/data/`): `config.json` (vault, library, hub address, the
-  three settings), `mistakes.json`, `practice.jsonl`, `learner.json`, `id-map.json` (Aleph ids → LearnHarness ids),
-  `imported.json`, `cache/` (pictures it rendered),
-  `prepared/` (next-problem slots), `tasks/` (the host's worker records).
+- Everything lives in the plugin's own data (`<LH_DATA_DIR>/plugins/aleph-bridge/data/`); nothing outside
+  LearnHarness's data is read or written, apart from the Quercus hub:
+  - read only, copied once from Aleph: `vault/Courses/` (study maps `<CODE> <Name>.md`, Aleph's lesson notes
+    `<CODE>/Lessons|Discussions/*.md`) and `textbooks/library/` (`index.sqlite`, the source PDFs in `files/`, rendered
+    pictures in `cache/`) with the textbooks its crops point into in `textbooks/files/`;
+  - written: `config.json` (paths override the defaults above; hub address; the settings), `mistakes.json`,
+    `practice.jsonl`, `learner.json`, `id-map.json` (Aleph ids → LearnHarness ids), `imported.json`, `cache/`
+    (pictures it rendered), `prepared/` (next-problem slots), `tasks/` (the host's worker records).
+- To copy the course notes and library from an Aleph install: `vault/Courses` gets the study maps and the
+  `<CODE>/Lessons` and `<CODE>/Discussions` folders of the vault's `Courses/`; `textbooks/library` gets `index.sqlite`,
+  `files/` and `cache/` of Aleph's `textbooks/library`, and `textbooks/files` the book PDFs (`book:<id>` crops).
 - Who the learner is (`learner`, one sentence told to the tutor) and the Quercus hub address are set in
   `config.json`; the hub address also in Settings → Community plugins → Aleph bridge (or `ALEPH_BRIDGE_HUB_URL`); it is
   not in this repository.
