@@ -16,6 +16,7 @@ import {
 	arrowGeometry,
 	isImpNodeId,
 	boxBlurRound,
+	edgeTier,
 	fitTransform,
 	labelAlpha,
 	pickNearest,
@@ -225,6 +226,35 @@ describe("sanitizeRegionTuning (dev number inputs)", () => {
 	test("empty string / null / undefined values fall back per-field", () => {
 		const t = sanitizeRegionTuning({ edgeAlpha: Number.NaN });
 		assert.equal(t.edgeAlpha, DEFAULT_REGION_TUNING.edgeAlpha);
+	});
+});
+
+describe("edgeTier (how an edge draws under a filter)", () => {
+	const visible = new Set(["a", "b", "arg_in"]);
+	const context = new Set(["x", "y", "arg_out"]);
+
+	it("without a filter every edge is solid, context or not", () => {
+		assert.equal(edgeTier("a", "x", null, null), "solid");
+		assert.equal(edgeTier("a", "x", null, context), "solid");
+	});
+
+	it("an edge between two visible nodes is solid", () => {
+		assert.equal(edgeTier("a", "b", visible, context), "solid");
+		assert.equal(edgeTier("a", "arg_in", visible, null), "solid");
+	});
+
+	it("a link between a visible node and context, or through a context junction, is faded", () => {
+		assert.equal(edgeTier("a", "x", visible, context), "faded");
+		assert.equal(edgeTier("y", "b", visible, context), "faded");
+		assert.equal(edgeTier("a", "arg_out", visible, context), "faded", "visible premise into a crossing chain's junction");
+		assert.equal(edgeTier("x", "arg_out", visible, context), "faded", "outside premise into the same junction");
+		assert.equal(edgeTier("arg_out", "y", visible, context), "faded", "junction out to an outside conclusion");
+	});
+
+	it("an edge touching anything else is hidden, including a link between two context nodes", () => {
+		assert.equal(edgeTier("a", "x", visible, null), null, "no context, no stubs");
+		assert.equal(edgeTier("a", "other", visible, context), null);
+		assert.equal(edgeTier("x", "y", visible, context), null, "two outside propositions never link to each other");
 	});
 });
 

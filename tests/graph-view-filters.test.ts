@@ -5,7 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { displayCostTotals, graphVisibleIds, isNodeVisible } from "../components/graph-view.tsx";
+import { edgeTier } from "../components/graph-canvas.ts";
+import { displayCostTotals, graphContextIds, graphVisibleIds, isNodeVisible } from "../components/graph-view.tsx";
 import { graphFolderVisibleIds, type GraphNode, type SourceOrganization } from "../src/core/index.ts";
 import { deriveView } from "../src/core/graph.ts";
 
@@ -60,6 +61,43 @@ it("combined search and folder scope hide every segment if a premise or conclusi
 		assert.deepEqual(edges(result), []);
 	}
 	assert.deepEqual(edges(graphVisibleIds(view, "Physics", folder)), view.edges);
+});
+
+it("a folder view keeps chains that cross its boundary: solid inside, faded across, nothing between outsiders", () => {
+	const prop = (id: string): GraphNode => ({ id, name: id, statement: id, aliases: [], createdAt: "now", provenance: [] });
+	const chain = (id: string, premises: string[], conclusion: string) => ({ id, premises, conclusion, createdAt: "now", provenance: [] });
+	const nodes = ["a1", "a2", "a3", "b1", "b2"].map(prop);
+	const chains = [
+		chain("arg_a_multi", ["a1", "a2"], "a3"), // inside course A
+		chain("arg_a_single", ["a3"], "a1"),
+		chain("arg_cross_single", ["a2"], "b1"), // crosses A -> B
+		chain("arg_cross_multi", ["a3", "b1"], "b2"),
+		chain("arg_b_single", ["b1"], "b2"), // between two outsiders
+	];
+	const view = deriveView({ nodes, chains });
+	const organization: SourceOrganization = {
+		version: 1,
+		folders: ["A", "B"].map((name) => ({ id: name, name, parentId: null, createdAt: "now" })),
+		placements: { sa: { folderId: "A" }, sb: { folderId: "B" } },
+	};
+	const nodeSources = { a1: ["sa"], a2: ["sa"], a3: ["sa"], b1: ["sb"], b2: ["sb"] };
+	const snapshot = { ...view, chains };
+	const folderVisible = graphFolderVisibleIds({ organization, selected: new Set(["A"]), listed: new Set(["A", "B"]),
+		propositionIds: nodes.map((n) => n.id), nodeSources, impLinks: view.impLinks })!;
+	const visible = graphVisibleIds(snapshot, "", folderVisible);
+	const context = graphContextIds(snapshot, visible, folderVisible, "");
+	const tiers = (ctx: ReadonlySet<string> | null) => view.edges.map(({ from, to }) => `${from}>${to}:${edgeTier(from, to, visible, ctx)}`).sort();
+
+	assert.deepEqual([...context!].sort(), ["arg_cross_multi", "b1", "b2"]);
+	assert.deepEqual(tiers(context), [
+		"a1>arg_a_multi:solid", "a2>arg_a_multi:solid", "arg_a_multi>a3:solid", "a3>a1:solid",
+		"a2>b1:faded",
+		"a3>arg_cross_multi:faded", "b1>arg_cross_multi:faded", "arg_cross_multi>b2:faded",
+		"b1>b2:null",
+	].sort());
+	assert.equal(tiers(null).filter((edge) => edge.endsWith(":null")).length, 5, "without context every crossing link is hidden, as before");
+	assert.equal(graphContextIds(snapshot, visible, null, ""), null, "no folder filter, no context");
+	assert.equal(graphContextIds(snapshot, visible, folderVisible, "a1"), null, "a search shows its matches alone");
 });
 
 describe("displayCostTotals (naming-free cost fold)", () => {

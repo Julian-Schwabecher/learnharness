@@ -310,6 +310,9 @@ export const LABELS_FADE_RATIO = 0.5;
 const GLOW_SCALE = 1.7; // halo outer radius = node radius x this (proportional, like blurring a copy of the disc)
 const GLOW_ALPHA = 0.3; // halo opacity at the disc edge, fading outward
 const HOVER_FADE_MS = 180; // hover halo opacity fade length
+/** Opacity of the context drawn around a folder view: neighbours (and the
+ *  links to them) outside the filter that share a chain with a shown node. */
+const CONTEXT_ALPHA = 0.35;
 const ZOOM_EASE_MS = 45; // wheel-zoom glide: exponential-ease time constant (~250ms per notch)
 
 /** Extra pickable radius (px) beyond the disc — the whole halo is
@@ -515,6 +518,25 @@ export function pickNearest<T extends { id: string; x: number; y: number }>(
 	return best;
 }
 
+/** How an edge draws under a filter. "solid": both ends are visible (or
+ *  there is no filter). "faded": a link of a chain crossing the filter
+ *  boundary — both ends shown (visible or context), and at least one end
+ *  visible or a junction, so two outside propositions never link to each
+ *  other. null: hidden. */
+export function edgeTier(
+	from: string,
+	to: string,
+	visible: ReadonlySet<string> | null,
+	context: ReadonlySet<string> | null,
+): "solid" | "faded" | null {
+	if (!visible) return "solid";
+	const fromIn = visible.has(from);
+	const toIn = visible.has(to);
+	if (fromIn && toIn) return "solid";
+	if (!context || !(fromIn || context.has(from)) || !(toIn || context.has(to))) return null;
+	return fromIn || toIn || isImpNodeId(from) || isImpNodeId(to) ? "faded" : null;
+}
+
 // ─── Canvas text helpers (ported verbatim) ─────────────────────────────────
 
 /** "#rrggbb" + alpha → "rgba(...)". */
@@ -607,6 +629,8 @@ export class GraphCanvasRenderer {
 	private nodeById = new Map<string, CanvasNode>();
 	private settings: GraphRenderSettings | null = null;
 	private visible: ReadonlySet<string> | null = null;
+	/** Faded context around a filtered view (see setVisible); null = none. */
+	private context: ReadonlySet<string> | null = null;
 
 	// ── Live physics ──
 	// One d3-force sim shared with the server settle (createGraphSimulation
@@ -662,6 +686,10 @@ export class GraphCanvasRenderer {
 	private nodesPath: Path2D | null = null;
 	private shaftsPath: Path2D = new Path2D();
 	private headsPath: Path2D = new Path2D();
+	// The faded context (neighbours outside a filtered view) draws separately.
+	private contextNodesPath: Path2D = new Path2D();
+	private contextShaftsPath: Path2D = new Path2D();
+	private contextHeadsPath: Path2D = new Path2D();
 	private regionCanvas: HTMLCanvasElement | null = null;
 	/** World rect the bitmap covers (drawImage target coords). */
 	private regionRect: { minX: number; minY: number; w: number; h: number } | null = null;
@@ -674,6 +702,8 @@ export class GraphCanvasRenderer {
 	private regionBuiltVersion = -1;
 	private frameCount = 0; // draw counter for the live-sim splat throttle
 	private labelLines = new Map<string, string[]>();
+	/** Wrapped labels of the faded context nodes (drawn dimmer, same zoom gate). */
+	private contextLabelLines = new Map<string, string[]>();
 	private worldLabelFont = "";
 	private world: WorldSizes = { nodeR: 0, glowOuter: 0, labelSize: 0, labelGap: 0 };
 
@@ -883,8 +913,12 @@ export class GraphCanvasRenderer {
 		if (changed) this.markDirty();
 	}
 
-	setVisible(visible: ReadonlySet<string> | null): void {
+	/** `visible` null = no filter. `context` (only meaningful with a filter):
+	 *  outside nodes and junctions that chain-link into the visible set —
+	 *  drawn faded, unlabeled until zoomed in, never picked or hovered. */
+	setVisible(visible: ReadonlySet<string> | null, context: ReadonlySet<string> | null = null): void {
 		this.visible = visible;
+		this.context = visible ? context : null;
 		this.geoVersion++; // member visibility changes hulls + paths
 		this.markDirty();
 	}
@@ -1261,13 +1295,19 @@ export class GraphCanvasRenderer {
 
 		// Node discs: one Path2D, one fill() per frame. Implication nodes
 		// are pure geometry — never a disc, never a label, never picked.
+		// Context nodes (outside a filtered view but chain-linked into it)
+		// get their own path, drawn faded.
 		const nodesPath = new Path2D();
+		const contextNodesPath = new Path2D();
 		for (const n of data.nodes) {
-			if (!isVisible(n.id) || isImpNodeId(n.id)) continue;
-			nodesPath.moveTo(n.x + nodeR, n.y);
-			nodesPath.arc(n.x, n.y, nodeR, 0, Math.PI * 2);
+			if (isImpNodeId(n.id)) continue;
+			const target = isVisible(n.id) ? nodesPath : this.context?.has(n.id) ? contextNodesPath : null;
+			if (!target) continue;
+			target.moveTo(n.x + nodeR, n.y);
+			target.arc(n.x, n.y, nodeR, 0, Math.PI * 2);
 		}
 		this.nodesPath = nodesPath;
+		this.contextNodesPath = contextNodesPath;
 
 		// Edge shafts + arrowheads (rendering arc, owner 2026-09-30): all
 		// arrows are PLAIN single shafts — the old double-shaft glyph is
@@ -1278,10 +1318,12 @@ export class GraphCanvasRenderer {
 		// edge. Single-premise arguments arrive here as ordinary
 		// proposition→proposition edges and draw exactly like any arrow.
 		const arrowLen = settings.arrowLength;
-		const shafts = new Path2D();
-		const heads = new Path2D();
+		// Links of chains crossing a filter boundary draw faded (edgeTier).
+		const solid = { shafts: new Path2D(), heads: new Path2D() };
+		const faded = { shafts: new Path2D(), heads: new Path2D() };
 		for (const e of data.edges) {
-			if (!isVisible(e.from) || !isVisible(e.to)) continue;
+			const tier = edgeTier(e.from, e.to, visible, this.context);
+			if (tier === null) continue;
 			const a = this.nodeById.get(e.from);
 			const b = this.nodeById.get(e.to);
 			if (!a || !b) continue;
@@ -1289,6 +1331,7 @@ export class GraphCanvasRenderer {
 			const outOfImp = isImpNodeId(e.from);
 			const g = arrowGeometry(a, b, outOfImp ? 0 : nodeR, intoImp ? 0 : nodeR, arrowLen);
 			if (!g) continue;
+			const { shafts, heads } = tier === "solid" ? solid : faded;
 			shafts.moveTo(g.shaftFrom.x, g.shaftFrom.y);
 			if (intoImp) {
 				// toRadius 0 put the tip AT the imp node's center: the
@@ -1302,8 +1345,10 @@ export class GraphCanvasRenderer {
 				heads.closePath();
 			}
 		}
-		this.shaftsPath = shafts;
-		this.headsPath = heads;
+		this.shaftsPath = solid.shafts;
+		this.headsPath = solid.heads;
+		this.contextShaftsPath = faded.shafts;
+		this.contextHeadsPath = faded.heads;
 
 		// Cluster regions are NOT built here: they rasterize into their own
 		// low-res bitmap (see buildRegions), on their own rebuild schedule
@@ -1313,12 +1358,15 @@ export class GraphCanvasRenderer {
 		// never per frame. Wrap width keeps the bigger-label/bigger-wrap
 		// behavior from the sigma era.
 		this.labelLines = new Map();
+		this.contextLabelLines = new Map();
 		const ctx = this.ctx;
 		const prevFont = ctx.font;
 		ctx.font = this.worldLabelFont;
 		const maxW = LABEL_MAX_WIDTH * (settings.labelSize / LABEL_SIZE);
 		for (const n of data.nodes) {
-			if (isVisible(n.id) && !isImpNodeId(n.id)) this.labelLines.set(n.id, wrapLabel(ctx, n.label, maxW));
+			if (isImpNodeId(n.id)) continue;
+			if (isVisible(n.id)) this.labelLines.set(n.id, wrapLabel(ctx, n.label, maxW));
+			else if (this.context?.has(n.id)) this.contextLabelLines.set(n.id, wrapLabel(ctx, n.label, maxW));
 		}
 		ctx.font = prevFont;
 	}
@@ -1680,12 +1728,20 @@ export class GraphCanvasRenderer {
 			ctx.fillStyle = data.colors.edge;
 			ctx.lineWidth = settings.edgeWidth / k;
 			ctx.lineCap = "round";
+			// Faded links of a filtered view's context first: solid ones draw over.
+			ctx.globalAlpha = CONTEXT_ALPHA;
+			ctx.stroke(this.contextShaftsPath);
+			ctx.fill(this.contextHeadsPath);
+			ctx.globalAlpha = 1;
 			ctx.stroke(this.shaftsPath);
 			ctx.fill(this.headsPath);
 		}
 
-		// 4. Nodes: one cached Path2D, one fill.
+		// 4. Nodes: one cached Path2D, one fill (context nodes faded, first).
 		ctx.fillStyle = data.colors.node;
+		ctx.globalAlpha = CONTEXT_ALPHA;
+		ctx.fill(this.contextNodesPath);
+		ctx.globalAlpha = 1;
 		ctx.fill(this.nodesPath);
 
 		// 6. Node labels — one global gate, faded together. World-scaled
@@ -1695,6 +1751,14 @@ export class GraphCanvasRenderer {
 			ctx.globalAlpha = nodeAlpha;
 			ctx.font = this.worldLabelFont;
 			for (const [id, lines] of this.labelLines) {
+				const n = this.nodeById.get(id);
+				if (!n) continue;
+				drawNameLines(ctx, n.x, n.y, lines, this.world, data.colors.label);
+			}
+			// Context nodes: the same gate, dimmer — zooming in names the
+			// neighbour a faded link leads to.
+			ctx.globalAlpha = nodeAlpha * CONTEXT_ALPHA;
+			for (const [id, lines] of this.contextLabelLines) {
 				const n = this.nodeById.get(id);
 				if (!n) continue;
 				drawNameLines(ctx, n.x, n.y, lines, this.world, data.colors.label);

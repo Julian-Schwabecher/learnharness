@@ -4,6 +4,7 @@ import {
 	buildSessionTree,
 	flattenSessionTree,
 	graphFolderCheck,
+	graphFolderContextIds,
 	graphFolderIds,
 	graphFolderVisibleIds,
 	toggleGraphFolder,
@@ -118,5 +119,20 @@ describe("graph folder filter", () => {
 		const math = graphFolderVisibleIds({ ...base, selected: new Set(["math"]) })!;
 		assert.deepEqual([...math].sort(), ["m1", "shared"]);
 		assert.equal(graphFolderVisibleIds({ ...base, selected: new Set(["deleted"]) }), null, "unlisted/deleted choices never blank the graph");
+	});
+
+	it("context: the outside ends of chains crossing the folder boundary, plus their junctions", () => {
+		const visible = new Set(["a", "b", "arg_inside"]);
+		const chains = [
+			{ id: "arg_inside", premises: ["a", "b"], conclusion: "a" }, // wholly inside: not context
+			{ id: "arg_cross_multi", premises: ["a", "x"], conclusion: "y" }, // a visible; x, y outside; has a junction
+			{ id: "arg_cross_single", premises: ["b"], conclusion: "z" }, // a direct arrow: no junction node
+			{ id: "arg_into", premises: ["w"], conclusion: "a" }, // outside premise of a visible conclusion
+			{ id: "arg_far", premises: ["x"], conclusion: "far" }, // touches no visible node: no second hop
+		];
+		assert.deepEqual([...graphFolderContextIds(visible, chains)].sort(), ["arg_cross_multi", "w", "x", "y", "z"]);
+		assert.deepEqual([...graphFolderContextIds(new Set(["far"]), chains)], ["x"], "a one-premise chain mints no junction id");
+		assert.equal(graphFolderContextIds(new Set(), chains).size, 0, "nothing visible, nothing around it");
+		assert.equal(graphFolderContextIds(new Set(["a", "b", "x", "y", "z", "w", "far"]), chains).size, 0, "everything visible, no boundary");
 	});
 });

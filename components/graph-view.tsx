@@ -72,7 +72,7 @@ import { PluginGraphActions } from "@/components/plugin-chrome";
 import { SettingsSlider as SettingSlider } from "@/components/settings/controls";
 import Link from "next/link";
 import { FileTextIcon, ListTreeIcon, Loader2Icon, SearchIcon, SettingsIcon, WaypointsIcon } from "lucide-react";
-import { graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
+import { graphFolderContextIds, graphFolderIds, graphFolderVisibleIds, incrementalLayout, propositionSessionHref, type GraphCostSummary, type GraphNode, type GraphSnapshot } from "@/src/core";
 import { planCostLabel } from "@/components/usage-format";
 import { CLUSTER_LIGHTNESS, GraphCanvasRenderer, type GraphRenderSettings } from "./graph-canvas.ts";
 import { useAppearance } from "@/components/settings/appearance";
@@ -158,6 +158,14 @@ export function graphVisibleIds(snapshot: Pick<GraphSnapshot, "nodes" | "impLink
 		}
 	}
 	return visible;
+}
+
+/** What a folder view draws faded around its visible ids: the outside ends
+ * of chains crossing the folder boundary (graphFolderContextIds), so the
+ * view stays part of the one graph. null with no folder filter, and while
+ * searching — a search narrows to its matches alone, as it always has. */
+export function graphContextIds(snapshot: Pick<GraphSnapshot, "chains">, visibleIds: ReadonlySet<string>, folderVisibleIds: ReadonlySet<string> | null, query: string): Set<string> | null {
+	return folderVisibleIds === null || query.trim() ? null : graphFolderContextIds(visibleIds, snapshot.chains);
 }
 
 /** In-place sessions patch for a live rename (rename-shuffle fix,
@@ -1091,6 +1099,8 @@ export function GraphView({
 	// consumed by the visibility feed and the "no matches" hint.
 	const visibleIds = useMemo(() => snapshot ? graphVisibleIds(snapshot, query, folderVisibleIds) : new Set<string>(),
 		[snapshot, query, folderVisibleIds]);
+	const contextIds = useMemo(() => snapshot ? graphContextIds(snapshot, visibleIds, folderVisibleIds, query) : null,
+		[snapshot, visibleIds, folderVisibleIds, query]);
 
 	// Fetch the derived graph. Re-runs when a background pipeline run
 	// finishes (refreshTick) — its merges just landed in the ledger.
@@ -1473,12 +1483,14 @@ export function GraphView({
 	}, [deferredSettings, isEmpty]);
 
 	// Feed #3 — visibility: hidden nodes drop out of rendering, picking,
-	// hover, AND labels; edges drop when either endpoint is hidden.
+	// hover, AND labels; edges drop when either endpoint is hidden — except
+	// the faded context of a folder view (contextIds): outside neighbours and
+	// the links to them, drawn dimmed and never picked.
 	useEffect(() => {
-		rendererRef.current?.setVisible(filtering ? visibleIds : null);
+		rendererRef.current?.setVisible(filtering ? visibleIds : null, contextIds);
 		// The open detail card cannot outlive its node's visibility.
 		setSelected((sel) => (sel && visibleIds.has(sel.node.id) ? sel : null));
-	}, [visibleIds, filtering, isEmpty]);
+	}, [visibleIds, contextIds, filtering, isEmpty]);
 
 	// Feed #4 — region tuning. `isEmpty` in the deps (same as Feed #2):
 	// the settings fetch resolves BEFORE the snapshot creates the renderer,

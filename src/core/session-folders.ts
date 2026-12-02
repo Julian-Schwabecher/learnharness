@@ -166,6 +166,31 @@ export function graphFolderCheck(organization: SourceOrganization, selected: Rea
 	return { checked, indeterminate: count > 0 && count < subtree.length };
 }
 
+/**
+ * What lies one chain beyond a folder view (view only). A chain that touches
+ * the visible set without lying wholly inside it crosses the folder boundary;
+ * the canvas draws it faded instead of dropping it, so a course view stays
+ * part of the one connected graph. Returns the outside propositions such
+ * chains reach, plus the ids of their junctions (a multi-premise chain's
+ * junction node is its chain id). Only chains with a visible member count:
+ * links between two outside propositions are not context. `visible` is the
+ * folder view's visible set (junctions included, as graphFolderVisibleIds
+ * returns it).
+ */
+export function graphFolderContextIds(
+	visible: ReadonlySet<string>,
+	chains: ReadonlyArray<{ id: string; premises: readonly string[]; conclusion: string }>,
+): Set<string> {
+	const context = new Set<string>();
+	for (const chain of chains) {
+		const members = [...chain.premises, chain.conclusion];
+		if (!members.some((id) => visible.has(id)) || members.every((id) => visible.has(id))) continue;
+		for (const id of members) if (!visible.has(id)) context.add(id);
+		if (chain.premises.length > 1) context.add(chain.id);
+	}
+	return context;
+}
+
 export interface FolderDeletionScope {
 	parentId: string | null;
 	folderIds: string[];

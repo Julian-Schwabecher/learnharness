@@ -140,6 +140,8 @@ Deleting sources removes their graph contributions while preserving knowledge su
 
 [`graphSnapshot`](../src/core/graph.ts) derives the presentation without starting extraction. Single-premise arguments draw direct arrows; joint premises produce geometry junctions, not extra stored propositions. Clusters derive from birth-source provenance, not embeddings, Louvain, or LLM naming. Layout/render settings are server-persisted; camera state is device-local.
 
+The graph's folder filter is view-only: a proposition shows when any of its sources sits in a ticked folder, and the one graph and its layout stay whole. Chains that cross the filter's boundary are not dropped: their outside ends and the links to them draw faded, labelled only when zoomed in, and can't be picked. A search narrows to its matches alone.
+
 Prober/practice graph tools require both graph and graph-tool switches; the teacher has no graph-reader registry. Explicit graph selections at session creation are a separate context path, not automatic semantic top-K injection.
 
 Extraction is the construction writer, not the only mutation: source/session/node deletion, simplification, and position commits also write graph files. Deleting a proposition removes chains using it; preserving graph on session deletion retains provenance while removing extraction bookkeeping.
