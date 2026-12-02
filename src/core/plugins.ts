@@ -357,6 +357,11 @@ export interface PluginFrontendContext {
 		pathname(): string;
 		/** Navigate to a native session by ID; does not create or run a session. */
 		openSession(id: string): void;
+		/** Start a new native session the way the home page does: create it, hand `text` over as the
+		 * learner's first message (which the session sends on opening, not before) and open it.
+		 * `kind` defaults to teaching. Rejects with an Error when the session cannot be created or
+		 * the opening text cannot be handed over, and after activation expiry; it never navigates then. */
+		startSession(input: { text: string; kind?: "teaching" | "practice" }): Promise<void>;
 		/** Navigate to the host home page. */
 		openHome(): void;
 		/** Navigate to this plugin's registered view ID, not another plugin's view. */

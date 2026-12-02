@@ -694,6 +694,10 @@ export interface PluginFrontendContext {
     app: {
         pathname(): string;
         openSession(id: string): void;
+        startSession(input: {
+            text: string;
+            kind?: "teaching" | "practice";
+        }): Promise<void>;
         openHome(): void;
         openView(id: string): void;
         openSettings(): void;
@@ -729,6 +733,7 @@ export interface PluginFrontendContext {
 - [app](#pluginfrontendcontext-app)
 - [app.pathname](#pluginfrontendcontext-apppathname)
 - [app.openSession](#pluginfrontendcontext-appopensession)
+- [app.startSession](#pluginfrontendcontext-appstartsession)
 - [app.openHome](#pluginfrontendcontext-appopenhome)
 - [app.openView](#pluginfrontendcontext-appopenview)
 - [app.openSettings](#pluginfrontendcontext-appopensettings)
@@ -1072,6 +1077,10 @@ Navigation methods are inert after activation expiry and do not await mounts.
 app: {
     pathname(): string;
     openSession(id: string): void;
+    startSession(input: {
+        text: string;
+        kind?: "teaching" | "practice";
+    }): Promise<void>;
     openHome(): void;
     openView(id: string): void;
     openSettings(): void;
@@ -1101,6 +1110,26 @@ openSession(id: string): void;
 | `id` | `string` |
 
 **Returns:** `void`.
+
+### PluginFrontendContext app.startSession
+
+Start a new native session the way the home page does: create it, hand `text` over as the
+learner's first message (which the session sends on opening, not before) and open it.
+`kind` defaults to teaching. Rejects with an Error when the session cannot be created or
+the opening text cannot be handed over, and after activation expiry; it never navigates then.
+
+```ts
+startSession(input: {
+    text: string;
+    kind?: "teaching" | "practice";
+}): Promise<void>;
+```
+
+| Parameter | Type |
+| --- | --- |
+| `input` | `{             text: string;             kind?: "teaching" \| "practice";         }` |
+
+**Returns:** `Promise<void>`.
 
 ### PluginFrontendContext app.openHome
 

@@ -1,7 +1,7 @@
 import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoot } from "react-dom/client";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
@@ -443,6 +443,65 @@ describe("plugin host APIs", () => {
 		assert.equal(pluginViewPath("fixture", "overview"), "/plugins/fixture/overview");
 		assert.equal(pluginAssetUrl(info(), "main.js"), "/api/plugins/fixture/assets/main.js?revision=restart-1");
 		f.manager.dispose();
+	});
+});
+
+describe("plugin app.startSession", () => {
+	const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+	let data: Map<string, string>;
+	beforeEach(() => {
+		data = new Map();
+		Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); }, removeItem: (k: string) => { data.delete(k); } } });
+	});
+	afterEach(() => {
+		if (original) Object.defineProperty(globalThis, "sessionStorage", original);
+		else Reflect.deleteProperty(globalThis, "sessionStorage");
+	});
+	const chats = (init: { ok?: boolean; id?: unknown } = {}) => {
+		const created: Array<{ url: string; body: unknown }> = [];
+		const overrides: Partial<PluginHost> = {
+			fetch: async (url, req) => {
+				if (String(url) === "/api/chats") {
+					created.push({ url: String(url), body: JSON.parse(String(req?.body)) });
+					return init.ok === false ? new Response("no", { status: 500 }) : Response.json({ id: init.id ?? "chat_1" });
+				}
+				return Response.json({ plugins: [], directory: "/fixture/plugins" });
+			},
+		};
+		return { created, overrides };
+	};
+
+	it("creates the session like the home page, hands over the opening text in the tab, then opens it", async () => {
+		const c = chats();
+		let ctx!: PluginFrontendContext;
+		const f = fixture({ activate(context) { ctx = context; } }, c.overrides);
+		f.manager.reconcile([info()]); await tick();
+		await ctx.app.startSession({ text: "  Practise washers with me.  ", kind: "practice" });
+		assert.deepEqual(c.created, [{ url: "/api/chats", body: { title: "Practise washers with me.", kind: "practice" } }]);
+		assert.deepEqual(JSON.parse(data.get("lh.openingPrompt.chat_1")!), { text: "Practise washers with me.", attempted: false });
+		assert.deepEqual(f.navigations, ["/chat/chat_1"]);
+		await ctx.app.startSession({ text: "Teach me limits" });
+		assert.deepEqual(c.created[1]!.body, { title: "Teach me limits" }, "teaching is the default kind");
+		f.manager.dispose();
+	});
+
+	it("refuses bad input and a failed creation without navigating, and nothing starts after expiry", async () => {
+		let ctx!: PluginFrontendContext;
+		const bad = chats({ ok: false });
+		const f = fixture({ activate(context) { ctx = context; } }, bad.overrides);
+		f.manager.reconcile([info()]); await tick();
+		await assert.rejects(() => ctx.app.startSession({ text: "   " }), /first message/);
+		await assert.rejects(() => ctx.app.startSession({ text: "x", kind: "quiz" as never }), /teaching or practice/);
+		await assert.rejects(() => ctx.app.startSession({ text: "x" }), /Couldn’t open the session/);
+		assert.deepEqual(f.navigations, []);
+		f.manager.dispose();
+		const ok = chats();
+		const g = fixture({ activate(context) { ctx = context; } }, ok.overrides);
+		g.manager.reconcile([info()]); await tick();
+		g.manager.dispose();
+		await assert.rejects(() => ctx.app.startSession({ text: "late" }), /no longer active/);
+		assert.deepEqual(ok.created, []);
+		assert.deepEqual(g.navigations, []);
 	});
 });
 

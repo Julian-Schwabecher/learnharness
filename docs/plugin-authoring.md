@@ -256,9 +256,11 @@ the document, top bar or sidebar. Plugins may still provide their own bounded
 scrollers; content that fits does not create a second host scrollbar. Page-body
 surfaces are separate overlay siblings, not children of the background scroll viewport.
 
-`ctx.app` exposes `pathname()`, `openSession(id)`, `openHome()`, `openView(id)` and
-`openSettings()`; the latter two target this plugin. It exposes no private React context
-or graph-selection internals.
+`ctx.app` exposes `pathname()`, `openSession(id)`, `startSession({text, kind?})`, `openHome()`,
+`openView(id)` and `openSettings()`; the latter two target this plugin. `startSession` creates a
+session the way the home page does, hands `text` over as the learner's first message (sent when
+the session opens) and opens it; `kind` is `"teaching"` (default) or `"practice"`. It exposes no
+private React context or graph-selection internals.
 
 ### Actions
 

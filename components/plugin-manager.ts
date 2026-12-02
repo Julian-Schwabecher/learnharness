@@ -6,6 +6,7 @@ import type {
 
 import { preparePluginShortcut, copyPluginSubmissionTarget, preparePluginSubmissionInterceptor, type PluginSubmissionInterceptor, type PluginSubmissionTarget } from "../src/core/index.ts";
 import { orderSubmissionInterceptors, type SubmissionInterceptorRegistration } from "./plugin-submission-runner.ts";
+import { SessionStarter } from "./start-session.ts";
 
 export type PluginMount = (container: HTMLElement, signal: AbortSignal) => ReturnType<PluginView["mount"]>;
 export interface PluginRendererRegistration<T> {
@@ -466,6 +467,16 @@ export class PluginFrontendManager {
 				pathname: () => this.host.pathname(),
 				openHome: () => { if (this.current(life)) this.host.navigate("/"); },
 				openSession: id => { if (this.current(life)) this.host.navigate(`/chat/${encodeURIComponent(id)}`); },
+				startSession: async input => {
+					const live = () => { if (!this.current(life)) throw new Error("Plugin is no longer active"); };
+					live();
+					const text = typeof input?.text === "string" ? input.text.trim() : "";
+					if (!text) throw new TypeError("A new session needs its first message");
+					if (input.kind !== undefined && input.kind !== "teaching" && input.kind !== "practice") throw new TypeError("Session kind must be teaching or practice");
+					const path = await new SessionStarter().start({ title: text, ...(input.kind === "practice" ? { kind: "practice" as const } : {}) }, this.host.fetch);
+					live();
+					this.host.navigate(path);
+				},
 				openView: id => { if (this.current(life)) this.host.navigate(pluginViewPath(info.id, id)); },
 				openSettings: () => { if (this.current(life)) this.host.openSettings?.(info.id); },
 			},
