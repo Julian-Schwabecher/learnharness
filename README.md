@@ -43,6 +43,8 @@ Future teaching sessions can read the graph instead of starting from scratch. Pr
 
 ![LearnHarness knowledge graph](docs/assets/knowledge-graph.png)
 
+**An optional learner profile.** Separately from the graph, you can let the tutor remember how you learn: what helped, a difficulty that keeps coming back, and what you have said you prefer. Each note is an observation with the evidence it came from, never a score or a learning-style label. It is off until you turn it on, and you can read, edit, and delete every note in Settings → Learner profile ([details](docs/getting-started.md#learner-profile-optional)).
+
 ## Download and get started
 
 **[Download from learnharness.ai](https://learnharness.ai)** · [GitHub Releases](https://github.com/amosblomqvist/learnharness/releases)

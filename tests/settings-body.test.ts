@@ -115,6 +115,18 @@ describe("parseAgentSettingsBody", () => {
 		assert.equal(parseAgentSettingsBody({ graphTools: null }).ok, false);
 	});
 
+	it("learnerProfile: the explicit opt-in, strict object subsection with a boolean enabled", () => {
+		const on = parseAgentSettingsBody({ learnerProfile: { enabled: true } });
+		assert.ok(on.ok);
+		assert.deepEqual(on.settings.learnerProfile, { enabled: true });
+		const bare = parseAgentSettingsBody({ learnerProfile: {} });
+		assert.ok(bare.ok);
+		assert.deepEqual(bare.settings.learnerProfile, {}, "no key = the default OFF");
+		assert.equal(parseAgentSettingsBody({ learnerProfile: "on" }).ok, false, "learnerProfile must be an object");
+		assert.equal(parseAgentSettingsBody({ learnerProfile: { enabled: 1 } }).ok, false, "enabled must be a boolean");
+		assert.equal(parseAgentSettingsBody({ learnerProfile: null }).ok, false);
+	});
+
 	it("an empty {} agent section parses to {} (replace-whole clear)", () => {
 		const r = parseAgentSettingsBody({});
 		assert.ok(r.ok);

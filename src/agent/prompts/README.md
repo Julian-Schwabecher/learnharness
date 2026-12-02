@@ -17,6 +17,10 @@ The side-question base is not an editable segment (it is not listed in Settings)
 
 Practice has its own base and doctrine. Its shared appendix is explicitly allowlisted in the loader: `10-voice.md`, `15-accuracy.md`, `16-mental-model.md`, `35-side-conversations.md` and `40-formatting.md`, in sorted order. Other shared fragments do **not** automatically enter practice. Adding a new shared fragment includes it in prober/teacher composition, but not practice unless the allowlist changes.
 
+## Dynamic blocks after the segments
+
+Two things append to the composed prompt that are not segments, so Settings does not list or override them: the `send_to_user` delivery rule (Claude-family teacher), then any plugin instructions. With the opt-in **Learner profile** on, [`learnerProfilePrompt`](../tools/learner-profile.ts) adds one last block (a short doctrine plus the learner's current active notes, read when the agent is constructed). It comes last because it is the only part that changes between turns, which keeps everything before it a stable prefix for provider caching. It is present exactly when the `update_learner_profile` tool is in the registry.
+
 ## Overrides and defaults
 
 Source files are the default instructions. User override files mirror segment keys under [`PROMPTS_OVERRIDE_DIR`](../../../config.ts), normally `data/prompts/` (relocated by `LH_DATA_DIR`):

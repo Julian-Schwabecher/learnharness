@@ -149,7 +149,7 @@ function parseBooleanMap(value: unknown, field: string): { map?: Record<string, 
 	return { map: out };
 }
 
-/** agent: { workerRequestConcurrency?, models?, tools?, prompts? } — model/thinking validity against
+/** agent: { workerRequestConcurrency?, models?, tools?, prompts?, search?, graphTools?, learnerProfile?, fileAccess? } — model/thinking validity against
  *  the catalog is checked by the route (validateChatSettings discipline);
  *  prompt switch-on membership is checked by the route (needs the store). */
 export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentSettings> {
@@ -218,6 +218,15 @@ export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentS
 			return { ok: false, error: "graphTools.enabled must be a boolean" };
 		}
 		settings.graphTools = graphTools.enabled === undefined ? {} : { enabled: graphTools.enabled };
+	}
+	// Learner profile: the explicit opt-in (absent = OFF). Strict write side.
+	if (raw.learnerProfile !== undefined) {
+		const learnerProfile = asRecord(raw.learnerProfile);
+		if (!learnerProfile) return { ok: false, error: "learnerProfile must be an object" };
+		if (learnerProfile.enabled !== undefined && typeof learnerProfile.enabled !== "boolean") {
+			return { ok: false, error: "learnerProfile.enabled must be a boolean" };
+		}
+		settings.learnerProfile = learnerProfile.enabled === undefined ? {} : { enabled: learnerProfile.enabled };
 	}
 	if (raw.fileAccess !== undefined) {
 		const parsed = parseFileAccessSettings(raw.fileAccess);

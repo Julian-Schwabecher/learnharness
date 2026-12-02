@@ -396,6 +396,12 @@ export interface AgentSettings {
 	 *  tool-toggles map. Absent = enabled (the toggle discipline); the
 	 *  effective gate composes graph.enabled AND this switch. */
 	graphTools?: { enabled?: boolean };
+	/** The remembered learner profile (core/learner-profile.ts): an explicit
+	 *  app-wide OPT-IN, like claudeCode — absent/invalid is OFF. On: the
+	 *  prober/teacher/practitioner carry the `update_learner_profile` tool and
+	 *  read the current notes in their prompt. Off: neither, and the notes
+	 *  already on disk stay visible and deletable in Settings. */
+	learnerProfile?: { enabled?: boolean };
 	/** System-prompt override SWITCHES keyed by segment path (absent key =
 	 *  off). Switch-on requires the override file to exist (enforced by the
 	 *  route); the switch is explicit so users keep a file on disk but run
@@ -850,6 +856,11 @@ function sanitizeAgent(raw: Record<string, unknown>): AgentSettings {
 		const enabled = (raw.graphTools as Record<string, unknown>).enabled;
 		if (enabled === undefined) out.graphTools = {};
 		else if (typeof enabled === "boolean") out.graphTools = { enabled };
+	}
+	// Learner profile: an opt-in, so a bad shape drops to the default OFF.
+	if (raw.learnerProfile !== null && typeof raw.learnerProfile === "object" && !Array.isArray(raw.learnerProfile)) {
+		const enabled = (raw.learnerProfile as Record<string, unknown>).enabled;
+		out.learnerProfile = typeof enabled === "boolean" ? { enabled } : {};
 	}
 	// Never drop a malformed access policy into the unrestricted default.
 	// The strict store reader separately reports its configuration error;

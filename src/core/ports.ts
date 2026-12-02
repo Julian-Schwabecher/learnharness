@@ -33,6 +33,7 @@ import type {
 } from "./contracts.ts";
 import type { UserSettings } from "./settings.ts";
 import type { Theme, ThemeFile } from "./themes.ts";
+import type { LearnerProfile } from "./learner-profile.ts";
 
 // ─── Plugin sessions — plugin-owned data, separate from core chats ──────────
 
@@ -237,6 +238,24 @@ export interface ThemeStore {
 	writeTheme(id: string, theme: ThemeFile): void;
 	/** Remove `<id>.json`, if present. */
 	deleteTheme(id: string): void;
+}
+
+// ─── LearnerProfileStore — the tutor's notes on how this learner learns ─────
+
+/**
+ * ONE small record (core/learner-profile.ts LearnerProfile), replace-whole:
+ * the tutor's tool, the Settings routes and the prompt block all go through
+ * read → pure operation → write inside one synchronous step, so the single
+ * server process never interleaves two edits. Unreadable or hand-damaged
+ * content reads as an empty/partial profile (sanitized), never an error;
+ * a record written by a NEWER format is refused on write rather than flattened.
+ */
+export interface LearnerProfileStore {
+	/** The sanitized profile; an absent or unreadable file is empty. Never throws. */
+	read(): LearnerProfile;
+	/** Persist the profile (sanitized, atomic). Throws when it cannot be written
+	 *  or would overwrite a newer-format file; the old file is then untouched. */
+	write(profile: LearnerProfile): void;
 }
 
 // ─── PromptOverrideStore — per-segment system-prompt overrides (2026-09-19) ──

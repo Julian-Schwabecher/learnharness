@@ -28,6 +28,8 @@ import { activeProblemOf } from "../../core/native-messages.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
+import { LEARNER_PROFILE_TOOL, learnerProfileTool } from "./learner-profile.ts";
+import type { LearnerProfileStore } from "../../core/ports.ts";
 
 
 /** The record-reading context the gates need (the plan-tools idiom). */
@@ -45,6 +47,9 @@ export interface PracticeToolContext {
 	 *  Each absent context (tests) = absent from the registry. */
 	graph?: GraphToolContext;
 	jobs?: JobToolContext;
+	/** The learner profile (opt-in; see ProberToolContext.learnerProfile).
+	 *  Practice is where recall gaps and productive hints show up. */
+	learnerProfile?: LearnerProfileStore;
 }
 
 /** TURN-SCOPED GATE STATE (the BKT incident, 2026-10-05): the gates used
@@ -215,5 +220,8 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 		...(jobs?.research ? { research: jobs.research } : {}),
 		...(jobs ? { pdf: jobs.pdf! } : {}),
 		...(ctx.graph ? proberGraphTools(ctx.graph) : {}),
+		...(ctx.learnerProfile
+			? { [LEARNER_PROFILE_TOOL]: learnerProfileTool({ chatId: ctx.chatId, store: ctx.learnerProfile }) }
+			: {}),
 	});
 }

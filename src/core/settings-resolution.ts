@@ -96,6 +96,8 @@ export interface EffectiveSettings {
 		/** Prober graph tools (wave 7): passthrough delta as stored —
 		 * absent/undefined enabled = ON; consumers use graphToolsEnabled. */
 		graphTools: { enabled?: boolean };
+		/** The remembered learner profile: concrete, default OFF (an opt-in). */
+		learnerProfile: { enabled: boolean };
 	};
 	/** The resolved strong/cheap/vision slots: each tier's concrete model or
 	 *  NULL when the tier holds no model (no factory floor — BYOK all the
@@ -219,6 +221,8 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			prompts: agent.prompts ?? {},
 			search: agent.search ?? {},
 			graphTools: agent.graphTools ?? {},
+			// An opt-in, like claudeCode: absent resolves OFF (no factory entry, as for graphTools).
+			learnerProfile: { enabled: agent.learnerProfile?.enabled ?? false },
 		},
 		models: {
 			strong: resolveSlot(modelsSection.strong),
@@ -304,3 +308,13 @@ export function graphToolsEnabled(effective: {
 }
 
 
+
+/**
+ * The LEARNER PROFILE gate: the explicit opt-in (agent.learnerProfile,
+ * default OFF). The composition root hands the store to the prober/teacher/
+ * practitioner factories only when this is true — absent store = no tool and
+ * no prompt block, so "no tool, no instructions" holds by construction.
+ */
+export function learnerProfileEnabled(effective: { agent: { learnerProfile: { enabled: boolean } } }): boolean {
+	return effective.agent.learnerProfile.enabled;
+}

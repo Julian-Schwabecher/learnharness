@@ -66,9 +66,33 @@ For lessons, attach material to a session instead. Use the graph's **Extract fil
 
 The graph stores propositions and reasoning chains with source provenance, **not mastery scores**. A proposition's presence is not proof that you understood or retained it. Automatic session extraction can be disabled independently of graph rendering.
 
+## Learner profile (optional)
+
+The graph records what was taught. **Settings → Learner profile** adds something the graph deliberately does not: short notes, kept across sessions, about how *you* learn, so a new session can start from what earlier ones found. It is **off by default**.
+
+When on, the prober, teacher and practice agents read your notes in their instructions and can add, update or retire one with the `update_learner_profile` tool. Each call appears as a collapsed row in the transcript. A note has one of four kinds, a short text, and the evidence it was written on (the session and a quote or description):
+
+| Kind | Meaning |
+| --- | --- |
+| What helps | an explanation, scaffold or order that demonstrably worked |
+| Recurring difficulty | a specific mistake that has come back more than once |
+| Watchpoint | something to check next time, not yet established |
+| Stated preference | something you said you want, in your words |
+
+What it does not hold: scores, ability or intelligence ratings, personality traits, diagnoses, mood, or learning-style labels such as "visual learner". The prompt tells the tutor so, and the tool refuses notes that use such labels; this is a backstop, not a classifier. The tutor is also told to treat notes as old observations that your current work can overrule, and to retire a note, with a reason, when it no longer holds.
+
+You stay in control:
+
+- **Read, edit, delete.** Settings shows every note with its evidence. Edit the text, kind or topic of any note, delete one, or delete all. A note you edited is yours: the tutor may add evidence to it or retire it, but not rewrite it.
+- **Off means off.** Turning the switch off removes the tool and the notes from the tutor's instructions. Notes already written stay visible and deletable until you delete them.
+- **Bounded.** At most 20 active notes of 240 characters each ride along in each session's instructions: a few hundred tokens for a handful of notes, about 2,000 at the very most. Retired notes (the newest 30 are kept) and evidence stay in Settings and are never sent.
+- **Local, but not offline.** The profile is `learner-profile.json` in the data folder. While the profile is on, its notes are sent to your configured model provider as part of each session's instructions, like the rest of the conversation context. Notes written by the tutor can be influenced by what it reads in a session, including web pages and your files; review the list now and then.
+
+The profile is stored separately from the graph and the session records, and the graph never reads it. This feature builds on the ideas in the community discussion [#582](https://github.com/amosblomqvist/learnharness/discussions/582) (a persistent note the tutor rewrites, from hieudepzai14122007-ship-it's `update_learner_notes` branch) and on the evidence-linked, label-free observations of lukemxlr's learner-memory fork; both are AGPL-3.0 like this project.
+
 ## Data, privacy, and usage
 
-Chats, graph records, settings, and credentials live on your machine. Packaged desktop data normally lives under:
+Chats, graph records, the optional learner profile, settings, and credentials live on your machine. Packaged desktop data normally lives under:
 
 | OS | Learning-data folder |
 | --- | --- |

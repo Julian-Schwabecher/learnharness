@@ -53,4 +53,8 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	// discipline (their results are pre-formatted strings too).
 	list_sessions: ToolCallCard,
 	list_propositions: ToolCallCard,
+	// The remembered learner profile: every note the tutor adds, updates or
+	// retires leaves the same quiet collapsed row, so nothing is recorded
+	// without a visible trace (the notes themselves live in Settings).
+	update_learner_profile: ToolCallCard,
 };

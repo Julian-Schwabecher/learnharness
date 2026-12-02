@@ -81,6 +81,12 @@ A matching successful `probe_done` result selects the teacher and queues a fresh
 
 Practice uses the same turn/persistence/recovery path, not a separate problem-set service. [`tools/practice.ts`](../src/agent/tools/practice.ts) commits a statement and solution with `problem`; `conclude` records the outcome and reveals that solution. A turn-scoped gate enforces one active problem. The post-conclusion pause is doctrine, not a terminating `conclude` result. Next adds an explicit marker. Practice outcomes are session evidence, not graph mastery; ordinary practice settlement skips extraction.
 
+### Learner profile
+
+An opt-in (`agent.learnerProfile.enabled`, default off; **Settings → Learner profile**) keeps short, evidence-backed notes about how the learner learns, across sessions. [`core/learner-profile.ts`](../src/core/learner-profile.ts) owns the record, its sanitizer, and the pure add/update/retire and learner-edit operations; [`store/learner-profile.ts`](../src/store/learner-profile.ts) is the atomic fs adapter behind `LearnerProfileStore`. The composition root passes the store to the prober, teacher and practitioner factories only when the setting is on (the `graphStore` gate's pattern): its presence registers the [`update_learner_profile`](../src/agent/tools/learner-profile.ts) tool **and** appends the doctrine plus the current active notes as the last block of the system prompt, read at each agent construction, so tool and instructions exist together or not at all. A caller-owned test registry gets neither.
+
+The tool is a tutor-side write, not a background worker: the tutor holds the evidence when it happens, no new model role or request is added, and each call is a visible transcript row. Every add or update needs evidence (the session is recorded from the call, not trusted from the model); text is one observation of at most 240 characters; labels such as learning styles, ability ratings, traits and diagnoses are refused; the active set is capped at 20. A learner-edited note is learner-authored and cannot be rewritten by the tutor. The Settings routes (`/api/learner-profile`) run the same read, pure operation, synchronous write step, so edits never interleave inside one server process. A file written by a newer format is never overwritten; an unparsable one is backed up before the first write. The notes are plain prompt text, so they are a persistence path for anything a session can talk the tutor into writing: they are bounded, flattened to one line, framed as data, and always visible and deletable, not trusted.
+
 [Prompt composition](../src/agent/prompts/README.md) and [tool-content display recovery](tool-content-recovery.md) have separate references. Plugins can add bounded question/problem types without replacing builtins; see [Trusted local plugins](#trusted-local-plugins-api-v1).
 
 ## Background work
@@ -157,6 +163,7 @@ Extraction is the construction writer, not the only mutation: source/session/nod
 | Propositions, chains, checkpoints, coverage | `graph/{nodes,chains,sessions,coverage}.jsonl` |
 | Sources, organization, positions, render preferences | JSON maps under `graph/` |
 | Preferences and prompt overrides | `settings.json`, `prompts/` |
+| Optional learner profile (evidence-backed notes) | `learner-profile.json` |
 | Core plugin writable records | `core-plugin-data/<id>/` |
 | Community plugin code and writable records | `plugins/<id>/{dist,data}/` |
 | Keys and custom-endpoint binding | Separate `auth.json`, selected by `LH_AUTH_FILE` |

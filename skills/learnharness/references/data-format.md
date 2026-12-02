@@ -21,6 +21,7 @@ graph/coverage.jsonl       Extraction fingerprints, NOT learner assessment
 graph/positions.json      Canvas layout, not semantic relationships
 graph/render-settings.json  Presentation preferences, not learning evidence
 jobs/<job-id>.json        Background work records; delivered artifacts also appear in sessions
+learner-profile.json      Optional, evidence-backed notes about how the learner learns (see below)
 ```
 
 `settings.json`, downloaded models, caches, and provider debug logs are not needed
@@ -220,6 +221,20 @@ Graph `sessions.jsonl` records extraction checkpoints, and `coverage.jsonl` reco
 fingerprints of extracted teacher text. Neither is a session catalog, quiz-event
 ledger, mastery scale, or record of every idea the learner personally endorsed.
 Practice does not itself write new propositions to the graph.
+
+## The learner profile
+
+`learner-profile.json` exists only if the learner turned on Settings → Learner
+profile and a session wrote a note. It is `{ "version": 1, "nextId": n, "notes": [...] }`.
+Each note has `id` (`p1`, never reused), `kind` (`helps`, `difficulty`, `watchpoint`,
+`preference`), optional `topic`, one-line `text`, `evidence` (up to three
+`{chatId, at, text}` entries naming the session and a quote or description),
+`author` (`tutor`, or `learner` once edited in Settings), `status`
+(`active` or `retired`, with a `retired` reason), and timestamps.
+
+These are the model's dated observations about what helped or got in the way, not
+a mastery scale and not a rating of the learner. A note can be stale, edited, or
+deleted by the learner at any time; the readers do not interpret it.
 
 ## Reader limits
 

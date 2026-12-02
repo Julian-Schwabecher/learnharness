@@ -118,6 +118,16 @@ export const GRAPH_FORMAT_FILE = path.join(/* turbopackIgnore: true */ PATHS.gra
 export const SETTINGS_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "settings.json");
 
 /**
+ * The learner profile (learner-profile wave): one small versioned JSON file
+ * of evidence-backed notes about what helps this learner and where they get
+ * stuck — written by the tutor's `update_learner_profile` tool, read into
+ * the prober/teacher/practitioner prompts when Settings → Learner profile is
+ * on, and viewed/edited/deleted in that Settings section. Not a graph
+ * ledger, not a score: see src/core/learner-profile.ts.
+ */
+export const LEARNER_PROFILE_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "learner-profile.json");
+
+/**
  * User prompt-override files (settings-storage wave, 2026-09-19): the
  * per-segment system-prompt overrides mirroring the SOURCE layout
  * (src/agent/prompts/) — the shared base as prompts/system-prompt.md,

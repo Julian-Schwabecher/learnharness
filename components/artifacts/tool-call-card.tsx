@@ -33,6 +33,13 @@ function headlineArg(tool: string, input: unknown): string {
 		return p;
 	}
 	if (typeof inp.pattern === "string") return inp.pattern;
+	// update_learner_profile: "add: <the note>" / "retire p3: <why>" — the
+	// collapsed row says what was recorded, the expansion has the evidence.
+	if (tool === "update_learner_profile") {
+		const what = [inp.action, inp.id].filter((v): v is string => typeof v === "string" && v.length > 0).join(" ");
+		const body = [inp.text, inp.reason, inp.evidence].find((v): v is string => typeof v === "string" && v.length > 0) ?? "";
+		return [what, body].filter(Boolean).join(": ");
+	}
 	// list_propositions: the session id is the call's subject — the
 	// collapsed line reads "list_propositions chat_…". Shown as given
 	// (the id is exactly what list_sessions reported to the model).

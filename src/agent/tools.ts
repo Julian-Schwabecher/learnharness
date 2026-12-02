@@ -25,7 +25,8 @@ import { findTool } from "./tools/find.ts";
 import { grepTool } from "./tools/grep.ts";
 import { createShowImageTool } from "./tools/show-image.ts";
 import { healToolRecord } from "./tools/heal.ts";
-import type { GraphStore } from "../core/ports.ts";
+import { LEARNER_PROFILE_TOOL, learnerProfileTool } from "./tools/learner-profile.ts";
+import type { GraphStore, LearnerProfileStore } from "../core/ports.ts";
 
 export { jobTools };
 export type { ProbeDoneContext } from "./tools/probe.ts";
@@ -275,6 +276,12 @@ export interface ProberToolContext extends ProbeDoneContext {
 	 *  master switch AND the agent.graphTools toggle (settings-resolution).
 	 *  Absent = the gate is closed, no map tools (tests drive this seam). */
 	graphStore?: GraphStore;
+	/** The learner profile (core/learner-profile.ts): present = the
+	 *  `update_learner_profile` tool is registered (and the agent factory
+	 *  composes the notes into the prompt). The composition root passes it
+	 *  only when learnerProfileEnabled(effective) — the explicit opt-in in
+	 *  Settings. Absent = off: no tool, no instructions. */
+	learnerProfile?: LearnerProfileStore;
 }
 
 /** The prober's tool set: probe quiz (no nodeId) + ask + the learner-fs
@@ -338,6 +345,11 @@ export function createProberTools(
 				...(ctx.graphStore
 					? proberGraphTools({ chatStore: ctx.chatStore, graphStore: ctx.graphStore })
 					: {}),
+				// The remembered learner profile (opt-in): the assessment is
+				// where how-this-learner-learns first shows.
+				...(ctx.learnerProfile
+					? { [LEARNER_PROFILE_TOOL]: learnerProfileTool({ chatId: ctx.chatId, store: ctx.learnerProfile }) }
+					: {}),
 				...done,
 			},
 				withoutMechanics(enabled),
@@ -399,6 +411,8 @@ export interface TeacherToolContext extends PlanToolContext {
 	spawn: (job: JobRecord, input: ResearchInput | DemoInput | VisualInput | PdfInput) => void;
 	/** Retained search-status seam; research dispatch is available keylessly. */
 	searchAvailable?: () => boolean;
+	/** The learner profile — same contract as ProberToolContext.learnerProfile. */
+	learnerProfile?: LearnerProfileStore;
 }
 
 /**
@@ -459,6 +473,10 @@ export function createTeacherTools(
 			// The learner-image display twin of read (issue #363): teacher
 			// only, always on — it shows the learner their own file.
 			show_image: createShowImageTool(ctx),
+			// The remembered learner profile (opt-in; see ProberToolContext).
+			...(ctx.learnerProfile
+				? { [LEARNER_PROFILE_TOOL]: learnerProfileTool({ chatId: ctx.chatId, store: ctx.learnerProfile }) }
+				: {}),
 			...planTools(ctx),
 			...jobTools({ chatId: ctx.chatId, jobStore: ctx.jobStore, spawn: ctx.spawn, searchAvailable: ctx.searchAvailable }),
 		},

@@ -12,6 +12,7 @@ import { describe, it } from "node:test";
 import {
 	extractionEnabled,
 	graphToolsEnabled,
+	learnerProfileEnabled,
 	renderingEnabled,
 	resolveConversationSpec,
 	resolveModelSpec,
@@ -290,6 +291,19 @@ describe("the graph channel gates (the wave's seam honoring)", () => {
 		assert.equal(graphToolsEnabled({ graph, agent: { graphTools: { enabled: false } } }), false);
 		const dead = { ...graph, enabled: false };
 		assert.equal(graphToolsEnabled({ graph: dead, agent: { graphTools: { enabled: true } } }), false, "graph off kills the tools regardless of the toggle");
+	});
+
+	it("LEARNER PROFILE gate: an explicit opt-in — absent, empty or invalid is OFF; only enabled:true opens it", () => {
+		assert.equal(learnerProfileEnabled(resolveSettings(null)), false, "first boot");
+		assert.equal(learnerProfileEnabled(resolveSettings({ version: 1, agent: {} })), false);
+		assert.equal(learnerProfileEnabled(resolveSettings({ version: 1, agent: { learnerProfile: {} } })), false);
+		assert.equal(learnerProfileEnabled(resolveSettings({ version: 1, agent: { learnerProfile: { enabled: false } } })), false);
+		assert.equal(learnerProfileEnabled(resolveSettings({ version: 1, agent: { learnerProfile: { enabled: true } } })), true);
+		// the sanitizer is the read side: a malformed value on disk drops to OFF
+		const stored = sanitizeUserSettings({ version: 1, agent: { learnerProfile: { enabled: "yes" } } });
+		assert.deepEqual(stored?.agent?.learnerProfile, {});
+		assert.equal(learnerProfileEnabled(resolveSettings(stored)), false);
+		assert.equal(sanitizeUserSettings({ version: 1, agent: { learnerProfile: true } })?.agent?.learnerProfile, undefined);
 	});
 
 	it("graphTools rides resolveSettings: absent record → the empty subsection (ON); a record's delta passes through", () => {
