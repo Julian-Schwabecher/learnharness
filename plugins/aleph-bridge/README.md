@@ -36,26 +36,11 @@ filters, picture, solution, **Practise this**) and lesson notes. **Practise this
 **Re-test me** and the "Learn something…" box start a session with a suitable first message, filed in that course's
 sidebar folder.
 
-## Lesson notes in the vault
+## Sessions
 
-After each settled turn the session is written into the vault as a note in the style of Aleph's old lesson notes, so
-it sits next to them: `Courses/<CODE>/Lessons/<CODE> <date> <title>.md` (`<CODE> Practice <date> <title>.md` for a
-practice session; `Lessons/<date> <title>.md` for a session with no course). Front matter has `topic`, `date`,
-`tags: [lesson]`, `status`, `course`, `kind` and, as the ownership marker, `source: learnharness` and `chat: <id>`.
-Body: `> [!quote] YOU` and `> [!abstract] CLAUDE` blocks, each problem or quiz as `> [!question]` with the learner's
-`> [!example] Answer (typed)` or the graded `> [!success|failure] Quiz — correct ✓|incorrect ✗`, practice problems with
-their outcome (`conclude`'s verdict) and, once concluded, a folded `> [!success]- Model solution`; library figures as a
-`> [!info] Figure` line naming the source; side questions at the end. Only what the learner has seen is written: an open
-quiz has no key, a posed problem no solution.
-
-- **Course** of a session: its sidebar folder (`folder_aleph_<code>` or a folder named for a course, up the parents),
-  else the course argument of its course tool calls (most often), else the course of a library problem, else a known
-  course code in the title.
-- **Files**: the name is kept once chosen (moved if the session's course turns up later); a file whose front matter
-  lacks `source: learnharness` and this session's `chat:` is never overwritten (`name (2).md` instead). A note is
-  rewritten from the saved session after each turn, so keep your own edits in another file (or delete its `chat:`
-  line to make it yours). Imported Aleph sessions (`chat_aleph_…`) are skipped: their notes already exist.
-- Setting **Write lesson notes to the vault** (default on) turns it off; the vault folder must exist.
+Sessions are kept the way LearnHarness keeps them: in its own data (one chat record per session), with the lesson's
+ideas extracted into the knowledge graph, and a Markdown copy on demand (Export as Markdown on a session). The plugin
+writes no lesson notes of its own; `course_notes` only reads the lesson notes Aleph wrote.
 
 ## The next problem, prepared
 
@@ -84,11 +69,11 @@ book answer when there is one (`checkedAgainst` says what it was checked against
 ## Where things live
 
 - Read only: the Obsidian vault (`~/Obsidian/Learn`: study maps `Courses/<CODE> <Name>.md`, notes
-  `Courses/<CODE>/Lessons|Discussions/*.md`; the one thing written there is the plugin's own lesson notes, above) and the library (`~/claude/learn/textbooks/library/index.sqlite` with the
+  `Courses/<CODE>/Lessons|Discussions/*.md`) and the library (`~/claude/learn/textbooks/library/index.sqlite` with the
   PDFs its crops point into; Aleph's rendered pictures in `cache/` are reused).
 - The plugin's own data (`<LH_DATA_DIR>/plugins/aleph-bridge/data/`): `config.json` (vault, library, hub address, the
   three settings), `mistakes.json`, `practice.jsonl`, `learner.json`, `id-map.json` (Aleph ids → LearnHarness ids),
-  `imported.json`, `cache/` (pictures it rendered), `notes-index.json` (which note file each session has),
+  `imported.json`, `cache/` (pictures it rendered),
   `prepared/` (next-problem slots), `tasks/` (the host's worker records).
 - Who the learner is (`learner`, one sentence told to the tutor) and the Quercus hub address are set in
   `config.json`; the hub address also in Settings → Community plugins → Aleph bridge (or `ALEPH_BRIDGE_HUB_URL`); it is
@@ -137,10 +122,8 @@ It fills an empty graph only (it refuses a graph that has propositions) and writ
 - New practice is recorded only when the tutor calls `practice_log`.
 - Two more things reach past plugin API v1, both through the host's own routes, both best effort: filing a session
   from the Courses page in its course folder (`POST /api/graph/sources` with `move`, and `create-folder` when the course
-  has no folder; the session stays unfiled if that fails), and finding a session's sidebar folder for its note by
-  reading `<learning directory>/graph/source-organization.json` (`readGraphFile` does not expose placements; without
-  the file the course comes from the transcript or the title). A LearnHarness update that changes either route or file
-  silently loses the folder rule, not the notes.
+  has no folder; the session stays unfiled if that fails). A LearnHarness update that changes that route silently
+  loses the folder rule.
 - The Claude Code route checks a tool's arguments against its schema itself and ends the run when they break a length or
   enum keyword instead of letting the model correct them, so the worker's result schema and `next_problem` use plain
   types and every limit is checked afterwards (`validateResult`, `resultOf`).

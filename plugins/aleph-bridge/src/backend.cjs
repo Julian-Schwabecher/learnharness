@@ -5,11 +5,11 @@
 //   with 1/7/21-day re-tests, a practice log, and the Quercus (Canvas) hub's read-only tools.
 // - A practice problem type, library_problem, that poses a library problem with its picture.
 // - Handlers for the plugin's Courses page (main.js).
-// - Lesson notes: each session is written into the vault as a note in Aleph's style (notes.cjs).
 // - The next practice problem, prepared by background workers while the learner works (prepare.cjs, next_problem).
-// Aleph's own data stays where it is and is only read: the vault (~/Obsidian/Learn, apart from the notes this plugin
-// writes itself) and the library index. What the plugin changes (mistakes, practice log, config, rendered pictures,
-// prepared problems) lives in its data directory.
+// Sessions are recorded the way LearnHarness itself records them (its chat records and knowledge graph, Markdown on
+// export); this plugin writes no lesson notes of its own. Aleph's own data stays where it is and is only read: the
+// vault (~/Obsidian/Learn: study maps, Aleph's lesson notes) and the library index. What the plugin changes (mistakes,
+// practice log, config, rendered pictures, prepared problems) lives in its data directory.
 const os = require('node:os');
 const path = require('node:path');
 const { readJson, writeJson, bounded } = require('./store.cjs');
@@ -18,7 +18,6 @@ const { createMistakes, describe: describeMistake } = require('./mistakes.cjs');
 const { createPractice, describeRecord, RESULTS } = require('./practice.cjs');
 const { createVault } = require('./vault.cjs');
 const { createHub, deadlinesFor } = require('./hub.cjs');
-const { createNotes } = require('./notes.cjs');
 const { createSlots, createPreparer, workerDefinition, resultOf, pruneTasks } = require('./prepare.cjs');
 const { createExamProvider, offerExamProvider } = require('./exam-provider.cjs');
 
@@ -30,8 +29,6 @@ const DEFAULTS = {
   hubUrl: process.env.ALEPH_BRIDGE_HUB_URL || '',
   /** Who the learner is, told to the tutor (config.json "learner"). */
   learner: 'The learner is a university student.',
-  /** Write each session as a note into the vault. */
-  notes: true,
   /** Prepare the next practice problem in the background (uses the model: cheap slot by default). */
   prepareNext: true,
   /** Which model prepares it: 'cheap' = the configured cheap slot, 'session' = the practice session's own model. */
@@ -64,7 +61,6 @@ exports.activate = function activate(ctx) {
   const vault = createVault(() => config().vault);
   const hub = createHub({ url: () => config().hubUrl, log });
   void hub.refresh(true);
-  const notes = createNotes({ root: () => config().vault, dataDir: () => ctx.dataDirectory, learning: ctx.learning, vault, library, enabled: () => config().notes !== false, log });
   const slots = createSlots(() => ctx.dataDirectory);
   const preparer = createPreparer({
     slots,
@@ -82,7 +78,6 @@ exports.activate = function activate(ctx) {
   const offWorker = ctx.workers.register(workerDefinition(library));
   pruneTasks(ctx.dataDirectory);
   const offEvents = ctx.events.on((event) => {
-    if (event.type === 'turn-settled' || event.type === 'record-changed') notes.schedule(event.chatId);
     if (event.type === 'turn-settled') void preparer.onSettled(event.chatId);
     if (event.type === 'chats-changed' && slots.list().length) {
       const live = new Set(ctx.learning.listSessions().map((s) => s.id));
@@ -513,14 +508,10 @@ exports.activate = function activate(ctx) {
     if (!n) throw new Error('No such note.');
     return { name: n.name, text: bounded(n.text, 200_000) };
   });
-  ctx.handle('write-notes', (input) => {
-    const ids = typeof input?.chatId === 'string' ? [input.chatId] : ctx.learning.listSessions().map((s) => s.id);
-    return ids.map((id) => ({ chat: id, ...notes.write(id) })).filter((r) => !r.skipped || typeof input?.chatId === 'string');
-  });
   ctx.handle('get-config', () => config());
   ctx.handle('save-config', (input) => {
     const next = { ...readJson(configFile, {}) };
-    for (const key of ['notes', 'prepareNext']) if (typeof input?.[key] === 'boolean') next[key] = input[key];
+    if (typeof input?.prepareNext === 'boolean') next.prepareNext = input.prepareNext;
     if (input?.prepareModel === 'cheap' || input?.prepareModel === 'session') next.prepareModel = input.prepareModel;
     for (const key of ['vault', 'library', 'hubUrl']) {
       if (typeof input?.[key] !== 'string') continue;
@@ -535,7 +526,6 @@ exports.activate = function activate(ctx) {
 
   return () => {
     for (const off of [...offTools, ...offInstructions, offProblem, offEvents, offWorker, offExamProvider]) off();
-    notes.close();
     library.close();
   };
 };

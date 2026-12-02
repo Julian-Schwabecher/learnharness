@@ -319,10 +319,9 @@ export function activate(ctx) {
   ctx.placeAction({ id: 'courses-sidebar', actionId: 'open-courses', location: 'sidebar' });
 
   // ── settings ──────────────────────────────────────────────────────────────────────────────────────────────
-  let cfg = { vault: '', library: '', hubUrl: '', notes: true, prepareNext: true, prepareModel: 'cheap' };
+  let cfg = { vault: '', library: '', hubUrl: '', prepareNext: true, prepareModel: 'cheap' };
   const rows = () => [
-    { key: 'vault', type: 'text', label: 'Obsidian vault', value: cfg.vault, description: 'Folder with Courses/<CODE> <Name>.md study maps and lesson notes. Read, except for the lesson notes written below.', onChange: (v) => save({ vault: v }) },
-    { key: 'notes', type: 'toggle', label: 'Write lesson notes to the vault', value: cfg.notes !== false, description: 'After each turn, write the session as a note under Courses/<CODE>/Lessons (or Lessons) in the vault. Notes it wrote are rewritten when the session goes on, so keep your own edits in another file.', onChange: (v) => save({ notes: v }) },
+    { key: 'vault', type: 'text', label: 'Obsidian vault', value: cfg.vault, description: 'Folder with Courses/<CODE> <Name>.md study maps and Aleph\'s lesson notes (read only).', onChange: (v) => save({ vault: v }) },
     { key: 'prepareNext', type: 'toggle', label: 'Prepare the next practice problem', value: cfg.prepareNext !== false, description: 'While you work on a library problem, a background model prepares the next one (two candidates per problem). Uses the model.', onChange: (v) => save({ prepareNext: v }) },
     { key: 'prepareModel', type: 'dropdown', label: 'Model that prepares it', value: cfg.prepareModel === 'session' ? 'session' : 'cheap', options: [{ value: 'cheap', label: 'The cheap model slot' }, { value: 'session', label: "The practice session's own model" }], description: 'Nothing is prepared when the chosen model is not configured.', onChange: (v) => save({ prepareModel: v }) },
     { key: 'library', type: 'text', label: 'Problem library', value: cfg.library, description: 'Folder holding index.sqlite (Aleph textbooks/library; read only).', onChange: (v) => save({ library: v }) },

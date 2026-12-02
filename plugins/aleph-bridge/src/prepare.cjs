@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { readJson, writeJson } = require('./store.cjs');
 const { withheld } = require('./library.cjs');
-const { callTable, posedLibraryIds } = require('./notes.cjs');
+const { callTable, posedLibraryIds } = require('./transcript.cjs');
 
 const WORKER_ID = 'prepare-problem';
 const MAX_AGE_MS = 12 * 3600_000;
