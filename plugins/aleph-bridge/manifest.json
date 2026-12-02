@@ -1,0 +1,12 @@
+{
+  "apiVersion": 1,
+  "id": "aleph-bridge",
+  "name": "Aleph bridge",
+  "version": "0.1.0",
+  "minAppVersion": "0.7.0",
+  "description": "Julian's courses from Aleph: study maps, lesson notes, the problem library with pictures, the mistake log with 1/7/21-day re-tests, practice history and Quercus, for the tutor and on a Courses page.",
+  "author": "Julian Schwabecher",
+  "main": "main.js",
+  "backend": "backend.cjs",
+  "styles": "styles.css"
+}
