@@ -38,12 +38,15 @@ async function placeInCourseFolder(chatId, code, name) {
 }
 
 /**
- * A new session that opens with `text` as its first message, the way the home page starts one: create the chat, leave
- * the opening text where the chat page picks it up (same tab), then open it. Not part of the plugin API (v1 has no
- * "start a session"); if a LearnHarness update changes this, the button reports the failure instead of starting.
- * With `course` ({code, name}) the session is filed in that course's folder first.
+ * A new session that opens with `text` as its first message. Without a course it uses the host's `ctx.app.startSession`
+ * when this LearnHarness has it. With `course` ({code, name}) the session is filed in that course's folder before it
+ * opens, which needs its id, and `ctx.app.startSession` does not return one: then (and on a host without
+ * `startSession`) it takes the home page's own steps — create the chat, file it, leave the opening text where the chat
+ * page picks it up in the same tab, open it. Those steps are not part of the plugin API: if an update changes them, the
+ * button reports the failure instead of starting.
  */
 async function startSession(ctx, text, kind, course) {
+  if (!course?.code && typeof ctx.app.startSession === 'function') return ctx.app.startSession({ text, ...(kind === 'practice' ? { kind: 'practice' } : {}) });
   const res = await fetch('/api/chats', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

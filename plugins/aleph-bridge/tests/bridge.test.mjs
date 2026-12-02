@@ -145,3 +145,49 @@ describe('hub helpers', () => {
     assert.deepEqual(s, { type: 'object', properties: { days: { type: 'integer', description: 'd' }, course: { type: 'string' } }, required: ['days'] });
   });
 });
+
+describe('exam-prep provider', () => {
+  const { createExamProvider, offerExamProvider, examDatesFrom, REGISTRY } = require('../src/exam-provider.cjs');
+
+  it('reads exam-like lines out of the hub deadline list with ISO dates, for one course', () => {
+    const text = '# Due\nAs of Wed Dec 2 02:14 (Toronto).\n\n## Coming up\n- **Thu Dec 3 23:59** · PHY180 · Homework 10 — quiz · to do · tomorrow\n- **Wed Dec 16 09:00** · ESC194 · Midterm 2 — test · from syllabus.yaml · in 2 weeks\n- **Mon Jan 11** · ESC194 · Final Exam — exam · in 6 weeks\n- **Thu Dec 17 14:00–16:30** · ESC194 · Final exam — test · from syllabus.yaml · in 15 days\n- **Fri Dec 4** · ESC180 · Project demo — assignment\n- **Mon Nov 2 22:00** · ESC194 · Midterm 1 — test · overdue\n- **Fri Dec 18** · ESC194 · Midterm Regrade Request — assignment';
+    const out = examDatesFrom(text, 'esc194', new Date('2026-12-02T10:00:00'));
+    assert.deepEqual(out, [{ title: 'Midterm 2', date: '2026-12-16' }, { title: 'Final Exam', date: '2027-01-11' }, { title: 'Final exam', date: '2026-12-17' }], 'a time range after the day is read too');
+    assert.deepEqual(examDatesFrom(text, 'PHY180', new Date('2026-12-02T10:00:00')), [], 'a quiz is not an exam');
+  });
+
+  it('offers library problems with graded work left out, pictures only for what may be shown, and withdraws on cleanup', async () => {
+    const items = {
+      a: { id: 'a', label: 'Q1', kind: 'test', source: 'Midterm', topics: ['Energy'], text: 'A block', instruction: '', answerKind: 'solution', question: [{}], solution: [{}], assigned: false },
+      c: { id: 'c', label: 'Q2', kind: 'test', source: 'HW', topics: ['Energy'], text: 'Graded', instruction: '', answerKind: '', question: [{}], solution: [], assigned: true },
+    };
+    const library = {
+      available: () => true,
+      overview: () => ({ topics: [{ topic: 'Energy', about: 'work', count: 2 }] }),
+      search: () => ({ items: Object.values(items), total: 2 }),
+      getItem: (id) => items[id] ?? null,
+      picture: async (it, side) => (side === 'solution' && !it.solution.length ? null : 'QUJD'),
+    };
+    const p = createExamProvider({
+      library,
+      vault: { courses: () => [{ code: 'PHY180', name: 'Physics' }], studyMap: () => ({ sections: [{ title: 'Coming up', text: 'Test' }] }) },
+      hub: {},
+      mistakes: { list: () => [{ id: 'm1', course: 'PHY180', topic: 'Energy', error: 'sign', due: 'x', retired: false }, { id: 'm2', topic: 'Energy', error: 'old', retired: '2026-01-01' }] },
+      practice: { records: () => [{ at: '2026-12-01T10:00:00Z', course: 'PHY180', topic: 'Energy', result: 'right', hints: 0 }, { at: '2026-12-01T11:00:00Z', course: 'ESC194', topic: 'x', result: 'wrong' }] },
+      deadlines: async () => '',
+    });
+    assert.deepEqual(p.courses(), [{ code: 'PHY180', name: 'Physics' }]);
+    assert.deepEqual(p.problems('PHY180', {}).map((x) => x.id), ['a'], 'graded work without a posted solution is never offered');
+    assert.equal(p.problem('c'), null);
+    assert.equal(p.problem('a').hasSolutionPicture, true);
+    assert.deepEqual(await p.picture('a', 'solution'), { mimeType: 'image/png', data: 'QUJD' });
+    assert.equal(await p.picture('c', 'question'), null);
+    assert.deepEqual(p.mistakes('PHY180').map((m) => m.id), ['m1'], 'retired mistakes are not open');
+    assert.deepEqual(p.practice('PHY180'), [{ at: '2026-12-01T10:00:00Z', topic: 'Energy', outcome: 'right', hints: 0 }]);
+    assert.match(p.material('PHY180')[0].text, /Coming up/);
+    const off = offerExamProvider(p);
+    assert.equal(globalThis[REGISTRY].get('aleph-bridge'), p);
+    off();
+    assert.equal(globalThis[REGISTRY].has('aleph-bridge'), false);
+  });
+});

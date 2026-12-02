@@ -24,6 +24,12 @@ conversations and flashcards.
 Graded work (Quercus assignments not past due, library problems marked assigned without a posted solution) is never
 solved: `library_problem` refuses it and the instructions say so.
 
+**For the Exam prep plugin** (`plugins/exam-prep`, when it is installed and enabled): the bridge offers it a material
+provider (`src/exam-provider.cjs`): the course list, the course's topic list, library problems with pictures and answer
+keys (never graded work without a posted solution), upcoming test dates from Quercus, practice records, open mistakes and the
+study map. Exam prep builds mock exams from the real past problems and joins practice and mistakes to roadmap topics through
+it; without the bridge Exam prep works on what the learner pastes or uploads.
+
 **On the page**: a **Courses** item in the sidebar opens one tab per course with what's due on Quercus, the study map's
 "Coming up" and "Where the course is", mistakes due, recent practice, the problem library (search, topic and kind
 filters, picture, solution, **Practise this**) and lesson notes. **Practise this course**, **Prepare for what's due**,

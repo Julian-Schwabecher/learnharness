@@ -20,6 +20,7 @@ const { createVault } = require('./vault.cjs');
 const { createHub, deadlinesFor } = require('./hub.cjs');
 const { createNotes } = require('./notes.cjs');
 const { createSlots, createPreparer, workerDefinition, resultOf, pruneTasks } = require('./prepare.cjs');
+const { createExamProvider, offerExamProvider } = require('./exam-provider.cjs');
 
 const ALL = ['prober', 'teacher', 'practice'];
 const TUTORS = ['teacher', 'practice'];
@@ -124,6 +125,19 @@ exports.activate = function activate(ctx) {
     parts.push(`## Recent practice (${h.total} records)\n${h.recent.map(describeRecord).join('\n') || 'None yet.'}`);
     return bounded(parts.join('\n\n'), 16_000);
   }
+
+  // The exam-prep plugin (if installed) can use the library, exam dates, practice and mistakes through this provider.
+  const offExamProvider = offerExamProvider(
+    createExamProvider({
+      library,
+      vault,
+      hub,
+      mistakes,
+      practice,
+      // all courses at once: the hub refuses a course code that matches several sections (ESC103), and examDatesFrom picks the course out
+      deadlines: async () => (await hub.call('upcoming_deadlines', { days: 120 }, { timeoutMs: 20_000 })).text,
+    }),
+  );
 
   // ── tools for the tutor ───────────────────────────────────────────────────────────────────────────────────
   const offTools = [];
@@ -520,7 +534,7 @@ exports.activate = function activate(ctx) {
   });
 
   return () => {
-    for (const off of [...offTools, ...offInstructions, offProblem, offEvents, offWorker]) off();
+    for (const off of [...offTools, ...offInstructions, offProblem, offEvents, offWorker, offExamProvider]) off();
     notes.close();
     library.close();
   };
