@@ -5,6 +5,10 @@ import { MAX_IMPORT_BODY_BYTES } from "./lib/notes-import-limits.ts";
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string; homepage: string };
 
 const nextConfig: NextConfig = {
+	// Hosted on a PC and opened over the tailnet (2026-12-02): `next dev` refuses its dev resources (HMR, chunks) to a page loaded from a host
+	// name other than localhost. The names the API already accepts (LH_ALLOWED_HOSTS, src/server/desktop-access.ts) are allowed here too;
+	// with the variable unset nothing changes.
+	allowedDevOrigins: (process.env.LH_ALLOWED_HOSTS ?? "").split(",").map((name) => name.trim()).filter(Boolean),
 	// Public build metadata only; no new runtime Electron version API.
 	env: { LH_VERSION: pkg.version, LH_HOMEPAGE: pkg.homepage },
 	// Leave multipart headroom above the 25 MiB file allowance. This is a
