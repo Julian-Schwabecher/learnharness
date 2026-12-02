@@ -1,0 +1,15 @@
+{
+  "name": "exam-prep",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "description": "Exam preparation plugin for LearnHarness.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
