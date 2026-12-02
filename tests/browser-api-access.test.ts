@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { NextRequest } from "next/server";
 import { proxy } from "../proxy.ts";
-import { browserAPIRefusal, browserHostAllowed, browserOnlyMode } from "../src/server/desktop-access.ts";
+import { browserAPIRefusal, browserHostAllowed, browserOnlyMode, httpsFrontedHost, subscriptionRequestOrigin } from "../src/server/desktop-access.ts";
 
 const secret = "a".repeat(64);
 
@@ -83,6 +83,19 @@ describe("browser-only cross-site check", () => {
 				assert.match(browserAPIRefusal(request(api, { method, headers }), {}) ?? "", /Cross-site/, `${method} ${JSON.stringify(headers)}`);
 			}
 		}
+	});
+
+	it("behind an HTTPS proxy (LH_HTTPS_HOSTS), the page's https origin is same-origin for the listed name only", () => {
+		const url = "http://lh.example.ts.net/api/chats";
+		const env = { LH_ALLOWED_HOSTS: "lh.example.ts.net", LH_HTTPS_HOSTS: "LH.example.ts.net" };
+		const write = (origin: string, e: Record<string, string>) => browserAPIRefusal(request(url, { method: "POST", headers: { origin, "sec-fetch-site": "same-origin" } }), e);
+		assert.equal(write("https://lh.example.ts.net", env), undefined, "the proxied page writes");
+		assert.match(write("https://lh.example.ts.net", { LH_ALLOWED_HOSTS: "lh.example.ts.net" }) ?? "", /Cross-site/, "without the setting it reads as cross-site, as before");
+		assert.match(browserAPIRefusal(request(url, { method: "POST", headers: { origin: "https://evil.example" } }), env) ?? "", /Cross-site/, "another site is still refused");
+		assert.match(write("http://lh.example.ts.net", env) ?? "", /Cross-site/, "the plain-http origin of a listed name is no longer the page's");
+		assert.equal(subscriptionRequestOrigin(request("http://other.example.ts.net/api/chats"), env), "http://other.example.ts.net", "a name not listed keeps its http origin");
+		assert.equal(subscriptionRequestOrigin(request("https://lh.example.ts.net/api/chats"), env), "https://lh.example.ts.net", "an https request is unchanged");
+		assert.equal(httpsFrontedHost("lh.example.ts.net", {}), false, "nothing is listed by default");
 	});
 
 	it("allows same-origin browser writes and header-less clients such as curl", () => {

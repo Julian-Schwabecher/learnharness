@@ -27,14 +27,26 @@ export function desktopAPIAuthorized(
 /** Same-origin browser controls, not user authentication. Web/dev deliberately
  * retains the existing shared-server/API-key trust model. Never trust forwarded
  * origins or add CORS grants here. A public deployment needs its own access gate. */
-export function subscriptionRequestOrigin(request: Request): string | undefined {
+export function subscriptionRequestOrigin(request: Request, env: Record<string, string | undefined> = process.env): string | undefined {
 	try {
 		const url = new URL(request.url);
 		const host = request.headers.get("host") ?? url.host;
 		const addressed = new URL(`${url.protocol}//${host}`);
 		if (!["http:", "https:"].includes(addressed.protocol) || addressed.username || addressed.password || addressed.pathname !== "/" || addressed.search || addressed.hash) return;
+		if (addressed.protocol === "http:" && httpsFrontedHost(addressed.hostname, env)) return `https://${addressed.host}`;
 		return addressed.origin;
 	} catch { return; }
+}
+
+/** Host names that a TLS-ending proxy serves to browsers over HTTPS (a
+ * Tailscale Service, a reverse proxy): the request reaches LearnHarness as
+ * plain http, but the page's origin is https, so a same-origin write would
+ * otherwise read as cross-site. Named by the operator in LH_HTTPS_HOSTS
+ * (comma-separated, case-insensitive, port ignored); never inferred from a
+ * request header such as X-Forwarded-Proto. */
+export function httpsFrontedHost(hostname: string, env: Record<string, string | undefined> = process.env): boolean {
+	const names = (env.LH_HTTPS_HOSTS ?? "").split(",").map((name) => name.trim().toLowerCase()).filter(Boolean);
+	return names.includes(hostname.toLowerCase());
 }
 
 /** DNS rebinding needs an attacker-owned DNS name, so localhost names and IP
@@ -73,7 +85,7 @@ export function browserAPIRefusal(request: Request, env: Record<string, string |
 	if (READ_METHODS.has(request.method.toUpperCase())) return;
 	const site = request.headers.get("sec-fetch-site");
 	const origin = request.headers.get("origin");
-	if ((site !== null && site !== "same-origin") || (origin !== null && origin !== subscriptionRequestOrigin(request))) {
+	if ((site !== null && site !== "same-origin") || (origin !== null && origin !== subscriptionRequestOrigin(request, env))) {
 		return "Cross-site requests to the LearnHarness API are not allowed.";
 	}
 }
